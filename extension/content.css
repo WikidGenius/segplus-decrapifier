@@ -2012,8 +2012,8 @@ html #segfix-breakstats .bs-score-line {
   margin: 10px 0 0; padding: 10px 20px; border-radius: 14px 14px 0 0;
   background: #0b0d10;
   background: linear-gradient(90deg,
-    var(--bs-away, #0b0d10) 0%, color-mix(in srgb, var(--bs-away, #0b0d10) 45%, #0b0d10) 36%, #0b0d10 50%,
-    color-mix(in srgb, var(--bs-home, #0b0d10) 45%, #0b0d10) 64%, var(--bs-home, #0b0d10) 100%);
+    var(--bs-away, #0b0d10) 0%, color-mix(in srgb, var(--bs-away, #0b0d10) 40%, #0b0d10) 14%, #0b0d10 32%,
+    #0b0d10 68%, color-mix(in srgb, var(--bs-home, #0b0d10) 40%, #0b0d10) 86%, var(--bs-home, #0b0d10) 100%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
   font: 500 28px/34px var(--ap-font); letter-spacing: 0; color: var(--ap-label); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
 }
@@ -2054,15 +2054,13 @@ html #segfix-hlstrip {
   background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none;
   border: 0; border-radius: 0; padding: 0; overflow: visible; max-width: min(920px, 94%);
 }
-/* Keep clear of the break stats panel when both are showing. */
-html:has(#segfix-breakstats.show) #segfix-hlstrip { left: calc(346px + (100% - 346px) / 2); max-width: calc(100% - 346px - 48px); }
 html #segfix-hlstrip .hl-head {
   display: inline-block; margin: 0 0 8px; padding: 5px 12px; border-radius: 999px;
   font: 600 13px/16px var(--ap-font); letter-spacing: 0; text-transform: none; color: #ffffff;
   background: var(--ap-surface); box-shadow: inset 0 0 0 0.5px var(--ap-line);
 }
 html #segfix-hlstrip .hl-row {
-  gap: 10px; padding: 4px 6px 14px; margin: -4px -6px -14px; scrollbar-width: none;
+  gap: 10px; padding: 4px 0 14px; margin: -4px 0 -14px; scrollbar-width: none;
 }
 html #segfix-hlstrip .hl-row::-webkit-scrollbar { display: none; }
 html #segfix-hlstrip .hl-chip {
@@ -2183,6 +2181,24 @@ html #segfix-hlstrip .hl-chip:active, html .segfix-skipbtn:active { transform: s
 /* Keyboard focus. */
 html [id^="segfix-"] button:focus-visible, html .segfix-skipbtn:focus-visible, html .segfix-mode button:focus-visible, html #segfix-games .gm-row:focus-visible {
   outline: 3px solid var(--ap-accent-hi); outline-offset: 2px;
+}
+
+/* ---- Placement: one margin, one floor ----------------------------------- */
+/* Everything hangs off the same 24px edge and sits on the same line above the
+   control bar. Information goes on the left (break stats, with the highlights
+   under it), the action goes in the bottom right corner (skip), and the
+   on-demand games list drops from the top right. */
+html { --ap-edge: 24px; --ap-floor: 96px; }
+html #segfix-breakstats { left: var(--ap-edge); bottom: var(--ap-floor); transition: opacity 0.25s var(--sf-ease), transform 0.3s var(--sf-ease), bottom 0.3s var(--sf-ease); }
+html:has(#segfix-hlstrip.show) #segfix-breakstats { bottom: calc(var(--ap-floor) + 112px); }
+html #segfix-hlstrip { left: var(--ap-edge); bottom: var(--ap-floor); transform: translateY(10px); max-width: calc(100% - var(--ap-edge) * 2 - 320px); }
+html #segfix-hlstrip.show { transform: none; }
+html #segfix-skipbox { right: var(--ap-edge); bottom: var(--ap-floor); }
+html #segfix-games { top: var(--ap-edge); right: var(--ap-edge); }
+/* Short screens (a phone on its side): the stats panel gives way to the highlights. */
+@media (max-height: 520px) {
+  html { --ap-edge: 16px; --ap-floor: 72px; }
+  html:has(#segfix-hlstrip.show) #segfix-breakstats { opacity: 0; pointer-events: none; }
 }
 
 /* ---- Part 2: glass, where the browser can blur behind an element --------- */
