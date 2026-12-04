@@ -1106,7 +1106,7 @@
       halftimeNow: halftimeAt(playheadNow()),
       isLive: (() => { try { return bmPlayer().isLive(); } catch (e) { return null; } })(),
       savedMarkerBreaks: savedMarkerBreaks().length,
-      pbp: { event: pbp.eventId, windows: pbp.windows.length, sport: pbp.sport, delay: pbp.sport ? streamDelay(pbp.sport) : null, tip: gameStartEpoch() },
+      pbp: { event: pbp.eventId, windows: pbp.windows.length, sport: pbp.sport, delay: pbp.sport ? streamDelay(pbp.sport) : null, eventDelay: eventDelay(), tip: gameStartEpoch(), goals: pbp.goals.slice(0, 8).map((g) => [g.scorer, Math.round(goalEpoch(g) * 10) / 10]) },
       breaksNow: (() => { const a = allBreaks(); const n = epochNow(); return { exact: a.exact, ads: a.ads.length, halves: a.halves.length, epoch: n, nextAd: n && a.ads.filter((b) => b.end > n).slice(0, 2).map((b) => [+(b.start - n).toFixed(0), +(b.end - n).toFixed(0)]) }; })(),
       mediaEpoch0, mpdIsStatic,
       breakNow: scteBreakAt(playheadNow()),
@@ -1455,9 +1455,22 @@
     const med = res[Math.floor(res.length / 2)];
     try { localStorage.setItem(delayKey(pbp.sport), String(Math.round(med * 10) / 10)); } catch (e) {}
   }
+  // Real time -> stream time for one moment of the game (a goal, a play, the
+  // opening face-off). This is not streamDelay(): that one is tuned so that
+  // "the next logged play" lines up with a break's END, and it runs about 48
+  // seconds away from where a single moment actually sits on the stream.
+  // Measured on a live Mammoth game, Dec 3 2026: a goal ESPN logged at
+  // 03:09:44Z was on screen at 03:09:52.7 on the HLS clock, so +8.7s there.
+  // The DASH clock (Chrome, and the timeline taken from a DASH manifest)
+  // runs 15.0s ahead of the HLS one. One game's measurement: if highlights
+  // drift on another feed, this is the number to revisit.
+  const EVENT_DELAY_HLS = 8.7, DASH_AHEAD = 15.0;
+  function eventDelay() {
+    return safariMpd.mode === "hls" ? EVENT_DELAY_HLS : EVENT_DELAY_HLS + DASH_AHEAD;
+  }
   function gameStartEpoch() {
     if (pbp.tipReal == null) return null;
-    return pbp.tipReal + streamDelay(pbp.sport);
+    return pbp.tipReal + eventDelay();
   }
 
   // ---- Source 2b: the replay's own preview pictures (replays) ----------------
@@ -1913,7 +1926,7 @@
       toast("No play-by-play for this game · back 10s", "left");
       return;
     }
-    const d = streamDelay(pbp.sport);
+    const d = eventDelay();
     const again = replayChain.idx != null && Date.now() - replayChain.at < 6000;
     const idx = again ? replayChain.idx - 1 : lastPlayIndex(now, d);
     if (idx < 0) { toast("No earlier play"); return; }
@@ -3123,7 +3136,7 @@
   const BB_SHORT_BREAK = 150;            // between quarters, when unmeasured
   const BB_HALFTIME_NOMINAL = 15 * 60;
   function goalEpoch(g) {
-    if (g.w != null && isFinite(g.w)) return g.w + streamDelay(pbp.sport);
+    if (g.w != null && isFinite(g.w)) return g.w + eventDelay();
     const tip = gameStartEpoch();
     if (tip == null || !g.period || g.clock == null) return null;
     if (!pbp.hockey) {
@@ -3760,7 +3773,7 @@
   // either goes live or returns to where the viewer was. Used by Catch up
   // (every highlight, then live) and by tapping a highlight outside a break.
   const reel = { running: false, idx: null, token: 0 };
-  const REEL_LEAD = 8, REEL_LEN = 20;
+  const REEL_LEAD = 10, REEL_LEN = 22;
   function goLiveNow() {
     const b = findLiveButton();
     if (b) b.click(); else { try { bmPlayer().timeShift(0); } catch (e) {} }
@@ -3801,7 +3814,7 @@
     const g = pbp.goals[i];
     if (!g) return false;
     const e = goalEpoch(g);
-    if (e == null || !seekEpoch(e - 8)) return false;
+    if (e == null || !seekEpoch(e - 10)) return false;
     hl.active = true;
     hl.current = i;
     hl.shown.add(i);
