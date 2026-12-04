@@ -588,7 +588,7 @@
     if (!WATCH_RE.test(location.pathname) || !host) return;
     const slug = gameSlug() || (playerProps().title ? "title:" + playerProps().title : null);
     if (!slug) return;
-    const existing = document.querySelector(".segfix-matchup");
+    const existing = document.querySelector(".segfix-matchup:not(.over)");
     if (existing && existing.dataset.slug === slug) return;
     if (recordsFor === slug) return; // fetch already in flight
     existing?.remove();
@@ -650,21 +650,32 @@
     placeScoreBar();
   }
   function placeScoreBar() {
-    const el = document.querySelector(".segfix-matchup");
+    const el = document.querySelector(".segfix-matchup:not(.over)");
     if (!el) return;
     const head = document.querySelector("#primaryViewer > div:has(.nav-pip-selector)");
     const vid = document.getElementById("videoPlayer");
-    const over = scoreBarAt === "over" && !!vid;
-    const want = over ? vid : head;
-    if (want && el.parentElement !== want) want.appendChild(el);
-    el.classList.toggle("over", over);
+    if (head && el.parentElement !== head) head.appendChild(el);
+    el.classList.remove("over");
     el.classList.toggle("off", scoreBarAt === "off");
-    if (over) el.classList.toggle("show", !!document.querySelector("#segfix-tools.show"));
+    // Stats strip on the video: a copy of the bar, restyled to stats only.
+    let strip = document.getElementById("segfix-statstrip");
+    if (scoreBarAt !== "over" || !vid) { strip?.remove(); return; }
+    if (!strip || strip.dataset.slug !== el.dataset.slug) {
+      strip?.remove();
+      strip = el.cloneNode(true);
+      strip.id = "segfix-statstrip"; strip.className = "segfix-matchup over";
+      strip.querySelectorAll(".sb-logo img").forEach((img) => img.addEventListener("error", () => {
+        if (img.dataset.fallback && img.src !== img.dataset.fallback) img.src = img.dataset.fallback; else img.remove();
+      }));
+    }
+    if (strip.parentElement !== vid) vid.appendChild(strip);
+    strip.classList.toggle("show", !!document.querySelector("#segfix-tools.show"));
   }
   function updateScoreBar() {
     placeScoreBar();
-    const el = document.querySelector(".segfix-matchup");
-    if (!el) return;
+    document.querySelectorAll(".segfix-matchup").forEach(fillScoreBar);
+  }
+  function fillScoreBar(el) {
     const set = (sel, v) => { const n = el.querySelector(sel); if (n && n.textContent !== v) n.textContent = v; };
     let sl = null, rows = [];
     if (!spoilerShield) { try { sl = summaryScoreLine(); rows = summaryStatRows(); } catch (e) {} }
@@ -673,12 +684,16 @@
     set(".sb-team.home .sb-pts", has ? String(sl.homeScore) : "");
     set(".sb-vs", has && sl.detail ? sl.detail : "AT");
     const pick = (label) => rows.find((r) => r.label === label);
-    const two = pbp.hockey ? [pick("Shots"), pick("Faceoff %")] : [pick("Field goal %"), pick("Rebounds")];
-    const short = { "Shots": "shots", "Faceoff %": "faceoffs", "Field goal %": "FG", "Rebounds": "reb" };
+    // On the video the bar is stats only (the broadcast has its own score and
+    // clock right there), so it carries one more stat.
+    const over = el.classList.contains("over");
+    const two = pbp.hockey ? [pick("Shots"), pick("Faceoff %"), over ? pick("Hits") : null] : [pick("Field goal %"), pick("Rebounds"), over ? pick("Turnovers") : null];
+    const short = { "Shots": "shots", "Faceoff %": "faceoffs", "Hits": "hits", "Field goal %": "FG", "Rebounds": "reb", "Turnovers": "TO" };
     const line = (k) => two.filter(Boolean).map((r) => r[k] + " " + short[r.label]).join(" · ");
     set(".sb-team.away .sb-stat", has ? line("a") : "");
     set(".sb-team.home .sb-stat", has ? line("b") : "");
     el.classList.toggle("has-score", has);
+    el.classList.toggle("nostats", !has || !two.some(Boolean));
   }
   setInterval(() => { if (WATCH_RE.test(location.pathname)) updateScoreBar(); }, 1000);
   setInterval(() => { if (scoreBarAt === "over") placeScoreBar(); }, 250);
@@ -2644,7 +2659,7 @@
     if (f) rows.push({ g: G2, id: "a", name: feedsAreVideo(f) ? "Video feed" : "Audio", val: feedsAreVideo(f) ? f.current : audioName(f.current) });
     rows.push({ g: G2, id: "s", name: "Speed", val: speedName(speedNow()) });
     if (qualityChoices().length) rows.push({ g: G2, id: "q", name: "Quality", val: qualityNow() });   // none in Safari
-    rows.push({ g: G2, id: "sb", name: "Score bar", val: scoreBarAt === "over" ? "On video" : scoreBarAt === "off" ? "Off" : "Above video" });
+    rows.push({ g: G2, id: "sb", name: "Score bar", val: scoreBarAt === "over" ? "Above + stats on video" : scoreBarAt === "off" ? "Off" : "Above video" });
     rows.push({ g: G2, id: "go", name: "Go to", val: "" });
     rows.push({ g: G2, id: "sp", name: "Spoiler shield", val: spoilerShield ? "On" : "Off" });
     return rows;
@@ -2661,7 +2676,7 @@
     if (id === "wm") return [{ v: "auto", t: "Automatic", on: watchMode === "auto" }, { v: "normal", t: "Skip button", on: watchMode !== "auto" }];
     if (id === "cu") return toggleChoices(catchupOn);
     if (id === "hr") return toggleChoices(highlightOn);
-    if (id === "sb") return [{ v: "above", t: "Above video", on: scoreBarAt === "above" }, { v: "over", t: "On video", on: scoreBarAt === "over" }, { v: "off", t: "Off", on: scoreBarAt === "off" }];
+    if (id === "sb") return [{ v: "above", t: "Above video", on: scoreBarAt === "above" }, { v: "over", t: "Above + stats on video", on: scoreBarAt === "over" }, { v: "off", t: "Off", on: scoreBarAt === "off" }];
     if (id === "go") {
       const c = [{ v: "0", t: "The start", on: false }, { v: "tip", t: sportIsHockey() ? "Puck drop" : "Tip-off", on: false }];
       if (isLiveNow()) c.push({ v: "-1", t: "Live", on: false });
