@@ -17,3 +17,6 @@ Not built. Kept here so they aren't lost.
 - Safari recordings: commercial breaks come from play-by-play estimates, not the exact slate detection used elsewhere. The slate reader only recognises the DASH (.mpd) address and Safari plays the HLS (.m3u8) one. Teaching it the HLS address would make skipping exact on recordings.
 - content.css has grown by appended override blocks (Apple pass, glass tiers, cards, chooser). It works, but the same selectors are restated several times. Worth folding into one pass per component.
 - Timing offsets are one measurement each: 8.7s on a live stream, 1.8s on a Safari recording.
+
+## Jazz broadcasts
+- The Jazz broadcast's score bug sits bottom left (the Mammoth one is top left). The pinned Score bug and Stats overlays are switched off on Jazz games until that position is measured and three-digit scores are fitted. Needs a straight-on photo or screenshot of a Jazz game with the whole picture in view.

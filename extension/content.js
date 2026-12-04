@@ -3589,6 +3589,7 @@
     { id: "stats", name: "Stats", on: () => overlayPinned, set: (v) => setExtraStats(v) },
     { id: "hl", name: "Highlights", on: () => hlPinned, set: (v) => setHlPinned(v) },
   ];
+  const overlaysFitHere = () => sportIsHockey();
   let ovOpen = false;
   function renderOverlayMenu() {
     const m = document.getElementById("segfix-ovmenu");
@@ -3596,7 +3597,10 @@
     m.classList.toggle("show", ovOpen);
     for (const o of OVERLAYS) {
       const r = m.querySelector(`[data-ov="${o.id}"]`);
-      if (r) { r.classList.toggle("on", o.on()); r.setAttribute("aria-checked", String(o.on())); }
+      if (r) {
+        r.classList.toggle("on", o.on()); r.setAttribute("aria-checked", String(o.on()));
+        r.hidden = o.id !== "hl" && !overlaysFitHere();          // Jazz games: highlights only, for now
+      }
     }
   }
   function decorateStatsButton() {
@@ -3633,7 +3637,7 @@
       onDoc("click", (e) => { if (ovOpen && !m.contains(e.target) && !b.contains(e.target)) { ovOpen = false; renderOverlayMenu(); } });
     }
     if (m.parentElement !== right) right.appendChild(m);
-    const any = OVERLAYS.some((o) => o.on());
+    const any = OVERLAYS.some((o) => o.on() && (o.id === "hl" || overlaysFitHere()));
     b.classList.toggle("on", any);
     b.setAttribute("aria-expanded", String(ovOpen));
     renderOverlayMenu();
@@ -4470,8 +4474,13 @@
     fillerTick(now);
     updateReplayBadge();
     const inAd = span ? true : inBreak();
-    const natural = !!span || hl.active || inAd || filler.active;
-    const pinned = overlayPinned || ownBugOn;
+    // Catch Up is highlights only: the break panel stays away while it runs
+    // (it used to pop up whenever a clip sat inside a break window).
+    const natural = !reel.running && (!!span || hl.active || inAd || filler.active);
+    // The pinned score bug and stats are placed against the Mammoth broadcast's
+    // bug (top left). The Jazz broadcast keeps its bug bottom left, so on Jazz
+    // games they are parked until that position is measured.
+    const pinned = overlaysFitHere() && (overlayPinned || ownBugOn);
     updateBreakStats(natural || pinned, pinned && !natural);
     // Quiet the break itself: commercials only, not intermissions, and not
     // while a highlight is playing in the break's place.
