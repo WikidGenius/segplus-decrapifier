@@ -41,3 +41,15 @@ Safari-only differences:
 ## Not tested yet (Dec 3, 2026)
 The Safari build has only been built and syntax-checked on Linux. Nothing here
 has run in Safari yet.
+
+The Apple-native restyle (end of extension/content.css) was checked against
+stand-in markup in headless Chrome only: Mammoth, Jazz and default themes, a
+phone-sized screen, Reduce Transparency and Increase Contrast. Things to look
+at first on the real site:
+- The 96px line the overlays sit on (--ap-floor) assumes it clears SEG+'s
+  control bar.
+- Fullscreen has to be the page's own (their player's button), not Apple's
+  native video player, or none of the overlays show. Turn off any extension
+  that forces the native player on segplus.com.
+- The control bar restyle (white progress bar, neutral scrim) changes values
+  on selectors that target SEG+'s own markup.
