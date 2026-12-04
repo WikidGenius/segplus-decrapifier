@@ -3715,18 +3715,32 @@
     const sd = gameSides();
     if (!sd || e == null || !plays.length) return null;
     const d = eventDelay();
-    const st = { a: 0, h: 0, period: "", shots: [0, 0], fo: [0, 0], hits: [0, 0], blk: [0, 0], started: false };
+    const st = { a: 0, h: 0, period: "", shots: [0, 0], fo: [0, 0], hits: [0, 0], blk: [0, 0], started: false,
+      fgm: [0, 0], fga: [0, 0], tpm: [0, 0], tpa: [0, 0], reb: [0, 0], to: [0, 0], ast: [0, 0] };
     for (const pl of plays) {
       if (!pl || !pl.wallclock || Date.parse(pl.wallclock) / 1000 + d > e) continue;
       st.started = true;
       if (pl.awayScore != null) st.a = Math.max(st.a, +pl.awayScore || 0);
       if (pl.homeScore != null) st.h = Math.max(st.h, +pl.homeScore || 0);
       if (pl.period && pl.period.displayValue) st.period = pl.period.displayValue;
-      if (!pbp.hockey) continue;
       const tid = pl.team && String(pl.team.id);
       const k = tid === sd.away.id ? 0 : tid === sd.home.id ? 1 : -1;
       const ty = (pl.type && pl.type.text) || "";
       if (k < 0) continue;
+      if (!pbp.hockey) {
+        // Basketball, counted the way the box score does (checked against
+        // ESPN's totals on a Jazz game: makes, rebounds, turnovers and assists
+        // matched, attempts were within one).
+        const tx = String(pl.text || "");
+        if (pl.shootingPlay && !/Free Throw/i.test(ty)) {
+          st.fga[k]++; if (pl.scoringPlay) st.fgm[k]++;
+          if (pl.pointsAttempted === 3 || /three point/i.test(tx)) { st.tpa[k]++; if (pl.scoringPlay) st.tpm[k]++; }
+        }
+        if (/Rebound/i.test(ty) && !/team rebound/i.test(tx) && pl.participants && pl.participants.length) st.reb[k]++;
+        if (/Turnover/i.test(ty) || /turnover/i.test(tx)) st.to[k]++;
+        if (/ assists\)/.test(tx)) st.ast[k]++;
+        continue;
+      }
       if (ty === "Shot" || ty === "Goal") st.shots[k]++;
       else if (ty === "Face Off") st.fo[k]++;
       else if (ty === "Hit") st.hits[k]++;
@@ -3763,8 +3777,18 @@
   // tried first and whatever both teams share is the fallback.
   function summaryStatRows() {
     if (behindLive()) {
-      const st = pbp.hockey ? gameStateAt(epochNow()) : null;
+      const st = gameStateAt(epochNow());
       if (!st || !st.started) return [];
+      if (!pbp.hockey) {
+        const pc = (m, a) => (a > 0 ? Math.round((m / a) * 100) + "%" : "0%");
+        return [
+          { label: "Field goal %", a: pc(st.fgm[0], st.fga[0]), b: pc(st.fgm[1], st.fga[1]) },
+          { label: "Three point %", a: pc(st.tpm[0], st.tpa[0]), b: pc(st.tpm[1], st.tpa[1]) },
+          { label: "Rebounds", a: String(st.reb[0]), b: String(st.reb[1]) },
+          { label: "Turnovers", a: String(st.to[0]), b: String(st.to[1]) },
+          { label: "Assists", a: String(st.ast[0]), b: String(st.ast[1]) },
+        ];
+      }
       const fo = st.fo[0] + st.fo[1];
       const rows = [{ label: "Shots", a: String(st.shots[0]), b: String(st.shots[1]) }];
       if (fo > 0) rows.push({ label: "Faceoff %", a: Math.round((st.fo[0] / fo) * 100) + "%", b: Math.round((st.fo[1] / fo) * 100) + "%" });

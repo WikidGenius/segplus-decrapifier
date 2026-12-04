@@ -2499,3 +2499,9 @@ html #segfix-replay { transition: opacity 0.2s ease, transform 0.45s cubic-bezie
 }
 /* The loading cover is neutral black, no purple glow. */
 html #segfix-cover { background: #000000; }
+
+/* Score line never wraps: "UTAH 118" has to fit beside "POR 109" in a narrow panel. */
+html #segfix-breakstats .bs-score-line:not(.bs-mini) { font-size: 24px; line-height: 30px; padding: 10px 12px; }
+html #segfix-breakstats .bs-score-line > span { white-space: nowrap; }
+html #segfix-breakstats .bs-score-line:not(.bs-mini) .bs-at { margin: 0 8px; }
+html #segfix-breakstats .bs-score-line b { padding: 0 4px; }
