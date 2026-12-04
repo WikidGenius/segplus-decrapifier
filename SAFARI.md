@@ -17,7 +17,8 @@ Safari-only differences:
 
 ## Install on iPad / iPhone (needs a Mac with Xcode)
 1. Clone the repo on the Mac and run python3 build.py.
-2. xcrun safari-web-extension-converter dist/safari --ios-only --app-name "SEG Decrapifier"
+2. xcrun safari-web-extension-converter dist/safari --app-name "SEG Decrapifier"
+   (one project with a Mac target and an iOS target; run the Mac one first)
 3. In Xcode, select each target (app and extension), Signing & Capabilities,
    set Team to your personal (free) team. Change the bundle identifier if
    Xcode says it's taken.
@@ -40,3 +41,15 @@ Safari-only differences:
 ## Not tested yet (Dec 3, 2026)
 The Safari build has only been built and syntax-checked on Linux. Nothing here
 has run in Safari yet.
+
+The Apple-native restyle (end of extension/content.css) was checked against
+stand-in markup in headless Chrome only: Mammoth, Jazz and default themes, a
+phone-sized screen, Reduce Transparency and Increase Contrast. Things to look
+at first on the real site:
+- The 96px line the overlays sit on (--ap-floor) assumes it clears SEG+'s
+  control bar.
+- Fullscreen has to be the page's own (their player's button), not Apple's
+  native video player, or none of the overlays show. Turn off any extension
+  that forces the native player on segplus.com.
+- The control bar restyle (white progress bar, neutral scrim) changes values
+  on selectors that target SEG+'s own markup.

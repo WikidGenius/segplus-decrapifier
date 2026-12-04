@@ -73,6 +73,13 @@
     toastTimer = setTimeout(() => el.classList.remove("show"), 650);
   }
   window.__segfixToast = toast;
+  // A setting confirms itself where it was changed: the menu shows the check
+  // mark, the button shows its state. So "X on / X off" messages only appear
+  // when the change came from the keyboard, where nothing else would show it.
+  let lastInputKey = false;
+  onDoc("keydown", () => { lastInputKey = true; }, true);
+  onDoc("pointerdown", () => { lastInputKey = false; }, true);
+  function confirmToast(html, side) { if (lastInputKey) toast(html, side); }
 
   // ---- Keyboard shortcuts (they press the player's own buttons) ----------
   const q = (sel) => document.querySelector(sel);
@@ -1748,7 +1755,7 @@
     watchMode = m;
     try { localStorage.setItem(MODE_KEY, m); } catch (e) {}
     updateModeButton();
-    toast(m === "auto" ? "Auto-skip on: breaks skip themselves" : "Normal: press Skip when you want");
+    confirmToast(m === "auto" ? "Auto-skip on: breaks skip themselves" : "Normal: press Skip when you want");
   }
 
   // Normal:    nothing skips on its own; the Skip button appears for every
@@ -2121,7 +2128,7 @@
     qPick = auto ? { auto: true } : isTop ? null : { h };
     try { qPick ? localStorage.setItem(QPICK_KEY, JSON.stringify(qPick)) : localStorage.removeItem(QPICK_KEY); } catch (err) {}
     hq.backoffUntil = 0; hq.lockedAt = 0; hq.stalls = [];
-    toast(auto ? "Quality: Auto" : isTop ? `Quality: ${h}p` : `Quality locked: ${h}p`);
+    confirmToast(auto ? "Quality: Auto" : isTop ? `Quality: ${h}p` : `Quality locked: ${h}p`);
   }, true);
 
 
@@ -2188,7 +2195,7 @@
     audioPref = name;
     audioPrefPage = location.pathname;
     if (f.current !== name) o.b.click();
-    if (!quiet) toast(name === "Radio" ? "Radio call" : name === "English" ? "TV audio" : audioName(name) + " audio");
+    if (!quiet) confirmToast(name === "Radio" ? "Radio call" : name === "English" ? "TV audio" : audioName(name) + " audio");
   }
   // Once per game, after it starts playing: TV, unless picked otherwise here.
   function keepAudioPref() {
@@ -2279,7 +2286,7 @@
     radioDelay = Math.round(Math.min(8, Math.max(0, radioDelay + step)) * 4) / 4;
     try { localStorage.setItem(RDELAY_KEY, String(radioDelay)); } catch (e) {}
     syncRadioDelay();
-    toast(`Radio delay ${radioDelay.toFixed(2)}s`);
+    confirmToast(`Radio delay ${radioDelay.toFixed(2)}s`);
     renderSettings();
   }
   actions["["] = () => nudgeRadioDelay(-0.25);
@@ -2316,7 +2323,7 @@
     hq.backoffUntil = 0; hq.lockedAt = 0; hq.stalls = [];
     try { auto && bmPlayer().setVideoQuality("auto"); } catch (e) {}
     holdQuality();
-    toast(auto ? "Quality: Auto" : isTop ? `Quality: ${h}p` : `Quality locked: ${h}p`);
+    confirmToast(auto ? "Quality: Auto" : isTop ? `Quality: ${h}p` : `Quality locked: ${h}p`);
   }
   function speedNow() { try { return bmPlayer().getPlaybackSpeed() || 1; } catch (e) { return 1; } }
 
@@ -2360,7 +2367,7 @@
       pickQuality(c.v);
     } else if (id === "s") {
       try { bmPlayer().setPlaybackSpeed(+c.v); } catch (e) {}
-      toast("Speed: " + c.t);
+      confirmToast("Speed: " + c.t);
     } else if (id === "a") {
       setAudioFeed(c.v);
       setTimeout(syncRadioDelay, 50);
@@ -2562,7 +2569,7 @@
     chat.open = typeof force === "boolean" ? force : !chat.open;
     saveChat();
     syncChat();
-    toast(chat.open ? "Chat on" : "Chat off");
+    confirmToast(chat.open ? "Chat on" : "Chat off");
   }
 
   function syncChat() {
@@ -2682,7 +2689,7 @@
     renderMarkers(true);
     renderGames();
     bsSig = "";
-    toast(on ? "Spoiler shield on: scores hidden" : "Spoiler shield off");
+    confirmToast(on ? "Spoiler shield on: scores hidden" : "Spoiler shield off");
   }
   applySpoiler();
 
@@ -3019,7 +3026,7 @@
     saveBool(CATCHUP_KEY, on);
     if (!on) catchupRestore();
     updateCatchupButton();
-    toast(on ? "Catch-up on: 1.3x while you're behind live" : "Catch-up off");
+    confirmToast(on ? "Catch-up on: 1.3x while you're behind live" : "Catch-up off");
   }
   function catchupRestore() {
     if (!catchupFast) return;
@@ -3125,13 +3132,34 @@
     const ab = (c) => (c && c.team && c.team.abbreviation) || "";
     return `${base} · ${ab(r.mine)} ${r.mine.score ?? ""} – ${ab(r.opp)} ${r.opp ? r.opp.score ?? "" : ""} · ${(st.type && st.type.shortDetail) || ""}`;
   }
+  // The other Utah game as a small score bug (away team first), for the break panel.
+  function otherGameBugHtml(r) {
+    const st = r.ev.status || {};
+    const type = (st.type && st.type.state) || "pre";
+    const away = r.mine.homeAway === "home" ? r.opp : r.mine;
+    const home = r.mine.homeAway === "home" ? r.mine : r.opp;
+    const ab = (c) => (c && c.team && (c.team.abbreviation || c.team.displayName)) || "";
+    const sc = (c) => (type === "pre" || !c ? "" : `<b class="bs-score">${escHtml(c.score ?? "")}</b>`);
+    const ca = teamColor(away && away.team), ch = teamColor(home && home.team);
+    const vars = (ca ? `--bs-away:${ca};` : "") + (ch ? `--bs-home:${ch};` : "");
+    const status = type === "pre"
+      ? new Date(r.date).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+      : (st.type && st.type.shortDetail) || (type === "post" ? "Final" : "Live");
+    return `<div class="bs-score-line bs-mini" style="${vars}"><span>${escHtml(ab(away))} ${sc(away)}</span><span class="bs-at">@</span><span>${sc(home)} ${escHtml(ab(home))}</span></div>` +
+      `<div class="bs-status">${escHtml(status)}</div>`;
+  }
   function gameRowHtml(r) {
     const mine = r.mine.team || {}, opp = r.opp ? r.opp.team || {} : {};
-    const matchup = r.mine.homeAway === "home"
-      ? `${escHtml(opp.displayName || "")} at ${escHtml(mine.displayName || "")}`
-      : `${escHtml(mine.displayName || "")} at ${escHtml(opp.displayName || "")}`;
+    // Short names ("Mammoth at Golden Knights"): full ones don't fit on one line.
+    const nm = (t) => escHtml(t.shortDisplayName || t.name || t.displayName || "");
+    const matchup = r.mine.homeAway === "home" ? `${nm(opp)} at ${nm(mine)}` : `${nm(mine)} at ${nm(opp)}`;
+    // Two-colour tile behind the league name: away team's colour, then home's.
+    const col = (c) => teamColor(c && c.team);
+    const awayC = r.mine.homeAway === "home" ? col(r.opp) : col(r.mine);
+    const homeC = r.mine.homeAway === "home" ? col(r.mine) : col(r.opp);
+    const tile = (awayC ? `--gm-a:${awayC};` : "") + (homeC ? `--gm-b:${homeC};` : "");
     return `<a class="gm-row" href="https://www.segplus.com" target="_blank" rel="noopener">` +
-      `<span class="gm-league">${r.league}</span>` +
+      `<span class="gm-league" style="${tile}">${r.league}</span>` +
       `<span class="gm-main"><span class="gm-teams">${matchup}</span>` +
       `<span class="gm-status">${gameStatusLine(r)}</span></span></a>`;
   }
@@ -3245,14 +3273,38 @@
     const pair = order.length === 2 && byId.get(order[0]) && byId.get(order[1])
       ? [byId.get(order[0]), byId.get(order[1])] : teams.slice(0, 2);
     const maps = pair.map((t) => { const m = new Map(); for (const s of t.statistics || []) if (s && s.name) m.set(s.name, s); return m; });
-    const want = pbp.hockey
-      ? ["shotsOnGoal", "saves", "powerPlayGoals", "penaltyMinutes", "hits", "blockedShots", "faceoffPct"]
-      : ["fieldGoalPct", "threePointFieldGoalPct", "freeThrowPct", "rebounds", "assists", "turnovers", "steals", "blocks"];
+    // What to show, in order. Names are ESPN's (checked against live NHL and
+    // NBA box scores, Dec 2026); the first name of each list that both teams
+    // have is used. "frac" joins two stats as made/attempts.
+    const pct = (v) => String(Math.round(parseFloat(v))) + "%";
+    const want = pbp.hockey ? [
+      { label: "Shots", names: ["shotsTotal", "shotsOnGoal", "shots"] },
+      { label: "Power play", frac: ["powerPlayGoals", "powerPlayOpportunities"] },
+      { label: "Faceoff %", names: ["faceoffPercent", "faceoffPct"], fmt: pct },
+      { label: "Hits", names: ["hits"] },
+      { label: "Blocked shots", names: ["blockedShots"] },
+    ] : [
+      { label: "Field goal %", names: ["fieldGoalPct"], fmt: pct },
+      { label: "Three point %", names: ["threePointFieldGoalPct"], fmt: pct },
+      { label: "Rebounds", names: ["totalRebounds", "rebounds"] },
+      { label: "Turnovers", names: ["turnovers", "totalTurnovers"] },
+      { label: "Assists", names: ["assists"] },
+    ];
+    const val = (m, n) => { const s = m.get(n); return s && s.displayValue != null && s.displayValue !== "" ? String(s.displayValue) : null; };
     const rows = [];
-    for (const name of want) {
-      const a = maps[0].get(name), b = maps[1].get(name);
-      if (a && b && a.displayValue != null && b.displayValue != null) rows.push({ label: a.label || name, a: a.displayValue, b: b.displayValue });
-      if (rows.length >= 4) break;
+    for (const w of want) {
+      if (w.frac) {
+        const [g, o] = w.frac;
+        const a = val(maps[0], g), ao = val(maps[0], o), b = val(maps[1], g), bo = val(maps[1], o);
+        if (a != null && ao != null && b != null && bo != null) rows.push({ label: w.label, a: a + "/" + ao, b: b + "/" + bo });
+        continue;
+      }
+      for (const n of w.names) {
+        const a = val(maps[0], n), b = val(maps[1], n);
+        if (a == null || b == null) continue;
+        rows.push({ label: w.label, a: w.fmt ? w.fmt(a) : a, b: w.fmt ? w.fmt(b) : b });
+        break;
+      }
     }
     if (!rows.length) {
       for (const [name, a] of maps[0]) {
@@ -3271,6 +3323,17 @@
   // it reads. Anything missing or unparseable falls back (home side: the
   // theme accent, away side: a neutral light gray) and leaves that side's
   // numbers white.
+  // A team's colour for bars, tiles and the score bug. ESPN lists a primary
+  // and an alternate; a near-black primary (Utah Mammoth and Vegas are both
+  // listed that way) says nothing on a dark panel, so the alternate is used.
+  function teamColor(team) {
+    if (!team) return null;
+    const hex = (v) => { const m = /^#?([0-9a-f]{6})$/i.exec(String(v || "").trim()); return m ? m[1] : null; };
+    const p = hex(team.color), alt = hex(team.alternateColor);
+    const peak = (h) => Math.max(parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16));
+    const pick = p && peak(p) >= 96 ? p : (alt && peak(alt) >= 96 ? alt : (p || alt));
+    return readableTeamColor(pick || team.color || team.alternateColor);
+  }
   function readableTeamColor(raw) {
     if (typeof raw !== "string") return null;
     let h = raw.trim().replace(/^#/, "");
@@ -3288,7 +3351,7 @@
     const cs = (comp && comp.competitors) || [];
     const pick = (side, idx) => {
       const c = cs.find((x) => x.homeAway === side) || cs[idx] || {};
-      return readableTeamColor(c.team && (c.team.color || c.team.alternateColor));
+      return teamColor(c.team);
     };
     const away = pick("away", 0), home = pick("home", 1);
     return {
@@ -3304,7 +3367,8 @@
   // unparseable side or a zero total gets no bar.
   function statBarHtml(r, tc) {
     const a = parseFloat(r.a), b = parseFloat(r.b);
-    if (!isFinite(a) || !isFinite(b) || a + b <= 0) return "";
+    // Nothing to compare yet (0 and 0): an empty track, so the rows stay evenly spaced.
+    if (!isFinite(a) || !isFinite(b) || a + b <= 0) return '<div class="bs-bars"><span class="bs-half bs-ha"></span><span class="bs-half bs-hb"></span></div>';
     const wa = Math.round((a / (a + b)) * 1000) / 10;
     const wb = Math.round((b / (a + b)) * 1000) / 10;
     return `<div class="bs-bars"><span class="bs-half bs-ha"><i style="width:${wa}%;background:${tc.awayBar}"></i></span>` +
@@ -3331,7 +3395,7 @@
     breakStatsOn = on;
     saveBool(BREAKSTATS_KEY, on);
     if (!on) hideBreakStats();
-    toast(on ? "Break stats on" : "Break stats off");
+    confirmToast(on ? "Break stats on" : "Break stats off");
   }
   function updateBreakStats(inBreakNow) {
     if (!breakStatsOn || !inBreakNow) { hideBreakStats(); return; }
@@ -3373,13 +3437,16 @@
       if (spoilerShield) {
         html += '<div class="bs-status">Scores hidden by the spoiler shield</div>';
       } else {
-        html += `<div class="bs-other-line">${escHtml(gameRowText(other))}</div>`;
+        html += otherGameBugHtml(other);
         if (otherPbp.id === other.ev.id && otherPbp.lines.length) {
           html += '<ul class="bs-ticker">' + otherPbp.lines.map((l) => `<li>${escHtml(l)}</li>`).join("") + "</ul>";
         }
       }
       html += "</div>";
     }
+    // Team colours for the score band (see "Score band" in content.css).
+    el.style.setProperty("--bs-away", tc.awayBar || "transparent");
+    el.style.setProperty("--bs-home", tc.homeBar || "transparent");
     el.querySelector(".bs-body").innerHTML = html;
   }
 
@@ -3399,7 +3466,7 @@
     highlightOn = on;
     saveBool(HIGHLIGHT_KEY, on);
     if (!on) { hl.active = false; hideHlStrip(); }
-    toast(on ? "Highlight replay on: breaks replay highlights" : "Highlight replay off");
+    confirmToast(on ? "Highlight replay on: breaks replay highlights" : "Highlight replay off");
   }
   function highlightCandidates(span) {
     const p = bmPlayer();
@@ -3485,7 +3552,7 @@
     if (!el) {
       el = document.createElement("div");
       el.id = "segfix-hlstrip";
-      el.innerHTML = '<div class="hl-head">Highlights · tap one to watch it</div><div class="hl-row"></div>';
+      el.innerHTML = '<div class="hl-head">Highlights</div><div class="hl-row"></div>';
     }
     const host = document.getElementById("videoPlayer") || document.getElementById("primaryViewer");
     if (host && el.parentElement !== host) host.appendChild(el);
@@ -3507,7 +3574,17 @@
       const b = document.createElement("button");
       b.type = "button";
       b.className = "hl-chip" + (hl.shown.has(i) ? " seen" : "") + (hl.current === i && hl.active ? " on" : "");
-      b.innerHTML = `<b><span class="hl-kind">${escHtml(g.kind || "GOAL")}</span>${escHtml(g.scorer || g.txt || "Highlight")}</b><span>${escHtml(playPeriodTxt(g))}</span>`;
+      // Card: who, what and when, then a play / playing / watched mark.
+      const kind = String(g.kind || "GOAL");
+      const kindTxt = kind.charAt(0) + kind.slice(1).toLowerCase();
+      const state = hl.current === i && hl.active ? "on" : hl.shown.has(i) ? "seen" : "";
+      const mark = state === "on" ? '<span class="hl-eq"><i></i><i></i><i></i></span>'
+        : state === "seen" ? '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+        : '<svg viewBox="0 0 24 24"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>';
+      b.innerHTML = `<span class="hl-tx"><b>${escHtml(g.scorer || g.txt || "Highlight")}</b>` +
+        `<span class="hl-meta"><span class="hl-kind">${escHtml(kindTxt)}</span> · ${escHtml(playPeriodTxt(g))}</span></span>` +
+        `<span class="hl-mark">${mark}</span>`;
+      b.setAttribute("aria-label", `${kindTxt}, ${g.scorer || g.txt || "highlight"}, ${playPeriodTxt(g)}` + (state === "on" ? ", playing" : state === "seen" ? ", watched" : ""));
       b.addEventListener("click", (ev) => {
         ev.preventDefault(); ev.stopPropagation();
         // Tapping a chip plays it now; the reel still returns at the break's end.
