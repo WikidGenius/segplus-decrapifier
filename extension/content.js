@@ -1583,6 +1583,33 @@
       pbp.summary = j;
       pbp.raw = plays;
       pbp.goals = extractGoals(plays, m.hockey);
+      // Hockey: the puck drop that opens each period is a highlight too.
+      if (m.hockey) {
+        const ord = (n) => (n === 1 ? "1st" : n === 2 ? "2nd" : n === 3 ? "3rd" : n === 4 ? "Overtime" : "Shootout");
+        const seenP = new Set();
+        for (const pl of plays) {
+          if (!pl || !pl.wallclock || !pl.type || !/face ?off/i.test(pl.type.text || "")) continue;
+          const n = (pl.period && pl.period.number) || 0;
+          if (!n || seenP.has(n)) continue;
+          seenP.add(n);                                    // the first faceoff of the period
+          pbp.goals.push({ team: null, w: Date.parse(pl.wallclock) / 1000, period: n,
+            clock: pl.clock && isFinite(pl.clock.value) ? +pl.clock.value : null, clockTxt: (pl.clock && pl.clock.displayValue) || "",
+            scorer: n <= 3 ? ord(n) + " period" : ord(n), txt: "Puck drop", kind: "PUCK DROP" });
+        }
+        // ...and so is a shot off the post or the crossbar. (ESPN words these
+        // "Hit Right Post" / "Off Crossbar"; "Above Crossbar" is just a miss.
+        // Hits and saves are stamped too, about 35 and 50 a game, but nothing
+        // marks the big ones, so they stay out.)
+        for (const pl of plays) {
+          if (!pl || !pl.wallclock || !/\b(hit|off)\b[^.]*\b(post|crossbar)\b/i.test(pl.text || "")) continue;
+          const who = (pl.participants || []).map((x) => x && x.athlete && x.athlete.displayName).filter(Boolean)[0] || "";
+          pbp.goals.push({ team: pl.team && pl.team.id != null ? String(pl.team.id) : null, w: Date.parse(pl.wallclock) / 1000,
+            period: (pl.period && pl.period.number) || 0, clock: pl.clock && isFinite(pl.clock.value) ? +pl.clock.value : null,
+            clockTxt: (pl.clock && pl.clock.displayValue) || "", scorer: who, txt: /crossbar/i.test(pl.text) ? "Off the crossbar" : "Off the post",
+            kind: /crossbar/i.test(pl.text) ? "CROSSBAR" : "POST" });
+        }
+        pbp.goals.sort((a, b) => (a.w == null ? Infinity : a.w) - (b.w == null ? Infinity : b.w));
+      }
       // Hockey: ESPN stamps the faceoff that restarts play after each goal
       // (about 45s later). That is where the celebration and the broadcast's
       // replays end, so it is where the clip ends too.
@@ -3772,7 +3799,7 @@
     const cs = (comp && comp.competitors) || [];
     const away = cs.find((c) => c.homeAway === "away") || cs[0], home = cs.find((c) => c.homeAway === "home") || cs[1];
     if (!away || !home || !away.team || !home.team) return null;
-    const side = (c) => ({ id: String(c.team.id), abbr: c.team.abbreviation || c.team.displayName || "",
+    const side = (c) => ({ id: String(c.team.id), abbr: c.team.abbreviation || c.team.displayName || "", color: teamColor(c.team) || "",
       logo: (c.team.logos && c.team.logos[0] && c.team.logos[0].href) || c.team.logo || "" });
     return { away: side(away), home: side(home) };
   }
@@ -4112,11 +4139,28 @@
   // How far before the moment a clip starts. Basketball: 2s before the play
   // that set it up, kept between 5s and 12s before the basket.
   function clipLead(g) {
+    if (g && g.kind === "PUCK DROP") return 3;
+    if (g && (g.kind === "POST" || g.kind === "CROSSBAR")) return 7;
     if (!pbp.hockey && g && g.w != null && g.wPrev != null) return Math.max(5, Math.min(12, g.w - g.wPrev + 2));
     return reelLead();
   }
+  // Where a clip starts and ends on the stream's clock. A commercial that
+  // starts before the clip would end is the end of the clip.
+  function clipSpan(g) {
+    const e = g ? goalEpoch(g) : null;
+    if (e == null) return null;
+    const start = e - clipLead(g);
+    let end = start + clipLen(g);
+    try {
+      for (const b of exactBreaks().concat(allBreaks().ads)) if (b && b.start > e + 1 && b.start < end) end = b.start - 0.3;
+    } catch (err) {}
+    return { start, end, e };
+  }
   function clipLen(g) {
-    if (pbp.hockey && g && g.wEnd != null) return reelLead() + Math.max(20 - reelLead(), Math.min(75 - reelLead(), g.wEnd - g.w - 1));
+    if (g && g.kind === "PUCK DROP") return 15;
+    if (g && (g.kind === "POST" || g.kind === "CROSSBAR")) return 15;
+    // To the restart faceoff and 3s past it, so the puck is seen to drop.
+    if (pbp.hockey && g && g.wEnd != null) return reelLead() + Math.max(20 - reelLead(), Math.min(80 - reelLead(), g.wEnd - g.w + 3));
     if (!pbp.hockey) return clipLead(g) + 6;             // the basket, then 6s for the reaction
     return reelLen();
   }
@@ -4202,7 +4246,8 @@
       const next = order.find((x) => x[0] > now + 1);          // the next moment still ahead
       if (!next) { ended = true; break; }
       const [e, i] = next;
-      const start = e - clipLead(pbp.goals[i]), end = start + clipLen(pbp.goals[i]);
+      const span = clipSpan(pbp.goals[i]);
+      const start = span.start, end = span.end;
       // Far enough ahead: jump to just before it. Already inside its lead-in: keep rolling.
       if (start > now + 1 && !(await softSeek(start))) break;
       if (reel.token !== my) return;
@@ -4321,6 +4366,7 @@
       const side = sides && g.team ? (g.team === sides.away.id ? sides.away : g.team === sides.home.id ? sides.home : null) : null;
       const logo = side && side.logo ? `<img class="hl-logo" src="${escHtml(side.logo.replace("/500/", "/500-dark/"))}" data-fallback="${escHtml(side.logo)}" alt="">` : "";
       if (logo) b.classList.add("has-logo");
+      if (side && side.color) b.style.setProperty("--tc", side.color);
       b.innerHTML = logo + `<span class="hl-tx"><b>${escHtml(g.scorer || g.txt || "Highlight")}</b>` +
         `<span class="hl-meta"><span class="hl-kind">${escHtml(kindTxt)}</span> · ${escHtml(playPeriodTxt(g))}</span></span>` +
         `<span class="hl-mark">${mark}</span>`;
@@ -4448,7 +4494,8 @@
       misses = 0;
       reel.idx = i; hl.shown.add(i); renderHlStrip(true);
       try { p.play(); } catch (err) {}
-      for (let s = 0; s < clipLen(g) * 2 && filler.active && filler.token === my; s++) await sleep(500);
+      const span = clipSpan(g);
+      for (let s = 0; s < (span.end - span.start) * 2 && filler.active && filler.token === my; s++) await sleep(500);
     }
   }
   function fillerTick(now) {
@@ -4483,7 +4530,7 @@
     if (watchMode === "auto" && !atEdge) return;                // Automatic skips it instead
     if (!live && b.end == null) return;
     // Goals from before this break, newest first.
-    const list = pbp.goals.map((g, i) => ({ i, e: goalEpoch(g) })).filter((x) => x.e != null && x.e < b.start - 5)
+    const list = pbp.goals.map((g, i) => ({ i, e: g.kind === "PUCK DROP" ? null : goalEpoch(g) })).filter((x) => x.e != null && x.e < b.start - 5)
       .sort((x, y) => y.e - x.e).map((x) => x.i);
     if (!list.length) return;
     filler.active = true; filler.key = key; filler.brk = { start: b.start, end: b.end }; filler.live = live;
