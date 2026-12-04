@@ -1993,7 +1993,7 @@ html #segfix-settings .st-panel, html #segfix-settings .st-sub, html .segfix-mod
   overflow: hidden;
 }
 html #segfix-settings .st-panel, html #segfix-settings .st-sub, html .segfix-mode .mode-menu { border-radius: 22px; padding: 6px; }
-html #segfix-toast { border-radius: 999px; font: 600 17px/22px var(--ap-font); letter-spacing: 0; padding: 14px 24px; }
+html #segfix-toast { border-radius: 999px; font: 600 15px/20px var(--ap-font); letter-spacing: 0; padding: 10px 18px; }
 html #segfix-chooser .ch-top { background: none; }
 
 /* ---- Headers: sentence case, secondary label ---------------------------- */

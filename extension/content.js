@@ -73,6 +73,13 @@
     toastTimer = setTimeout(() => el.classList.remove("show"), 650);
   }
   window.__segfixToast = toast;
+  // A setting confirms itself where it was changed: the menu shows the check
+  // mark, the button shows its state. So "X on / X off" messages only appear
+  // when the change came from the keyboard, where nothing else would show it.
+  let lastInputKey = false;
+  onDoc("keydown", () => { lastInputKey = true; }, true);
+  onDoc("pointerdown", () => { lastInputKey = false; }, true);
+  function confirmToast(html, side) { if (lastInputKey) toast(html, side); }
 
   // ---- Keyboard shortcuts (they press the player's own buttons) ----------
   const q = (sel) => document.querySelector(sel);
@@ -1748,7 +1755,7 @@
     watchMode = m;
     try { localStorage.setItem(MODE_KEY, m); } catch (e) {}
     updateModeButton();
-    toast(m === "auto" ? "Auto-skip on: breaks skip themselves" : "Normal: press Skip when you want");
+    confirmToast(m === "auto" ? "Auto-skip on: breaks skip themselves" : "Normal: press Skip when you want");
   }
 
   // Normal:    nothing skips on its own; the Skip button appears for every
@@ -2121,7 +2128,7 @@
     qPick = auto ? { auto: true } : isTop ? null : { h };
     try { qPick ? localStorage.setItem(QPICK_KEY, JSON.stringify(qPick)) : localStorage.removeItem(QPICK_KEY); } catch (err) {}
     hq.backoffUntil = 0; hq.lockedAt = 0; hq.stalls = [];
-    toast(auto ? "Quality: Auto" : isTop ? `Quality: ${h}p` : `Quality locked: ${h}p`);
+    confirmToast(auto ? "Quality: Auto" : isTop ? `Quality: ${h}p` : `Quality locked: ${h}p`);
   }, true);
 
 
@@ -2188,7 +2195,7 @@
     audioPref = name;
     audioPrefPage = location.pathname;
     if (f.current !== name) o.b.click();
-    if (!quiet) toast(name === "Radio" ? "Radio call" : name === "English" ? "TV audio" : audioName(name) + " audio");
+    if (!quiet) confirmToast(name === "Radio" ? "Radio call" : name === "English" ? "TV audio" : audioName(name) + " audio");
   }
   // Once per game, after it starts playing: TV, unless picked otherwise here.
   function keepAudioPref() {
@@ -2279,7 +2286,7 @@
     radioDelay = Math.round(Math.min(8, Math.max(0, radioDelay + step)) * 4) / 4;
     try { localStorage.setItem(RDELAY_KEY, String(radioDelay)); } catch (e) {}
     syncRadioDelay();
-    toast(`Radio delay ${radioDelay.toFixed(2)}s`);
+    confirmToast(`Radio delay ${radioDelay.toFixed(2)}s`);
     renderSettings();
   }
   actions["["] = () => nudgeRadioDelay(-0.25);
@@ -2316,7 +2323,7 @@
     hq.backoffUntil = 0; hq.lockedAt = 0; hq.stalls = [];
     try { auto && bmPlayer().setVideoQuality("auto"); } catch (e) {}
     holdQuality();
-    toast(auto ? "Quality: Auto" : isTop ? `Quality: ${h}p` : `Quality locked: ${h}p`);
+    confirmToast(auto ? "Quality: Auto" : isTop ? `Quality: ${h}p` : `Quality locked: ${h}p`);
   }
   function speedNow() { try { return bmPlayer().getPlaybackSpeed() || 1; } catch (e) { return 1; } }
 
@@ -2360,7 +2367,7 @@
       pickQuality(c.v);
     } else if (id === "s") {
       try { bmPlayer().setPlaybackSpeed(+c.v); } catch (e) {}
-      toast("Speed: " + c.t);
+      confirmToast("Speed: " + c.t);
     } else if (id === "a") {
       setAudioFeed(c.v);
       setTimeout(syncRadioDelay, 50);
@@ -2562,7 +2569,7 @@
     chat.open = typeof force === "boolean" ? force : !chat.open;
     saveChat();
     syncChat();
-    toast(chat.open ? "Chat on" : "Chat off");
+    confirmToast(chat.open ? "Chat on" : "Chat off");
   }
 
   function syncChat() {
@@ -2682,7 +2689,7 @@
     renderMarkers(true);
     renderGames();
     bsSig = "";
-    toast(on ? "Spoiler shield on: scores hidden" : "Spoiler shield off");
+    confirmToast(on ? "Spoiler shield on: scores hidden" : "Spoiler shield off");
   }
   applySpoiler();
 
@@ -3019,7 +3026,7 @@
     saveBool(CATCHUP_KEY, on);
     if (!on) catchupRestore();
     updateCatchupButton();
-    toast(on ? "Catch-up on: 1.3x while you're behind live" : "Catch-up off");
+    confirmToast(on ? "Catch-up on: 1.3x while you're behind live" : "Catch-up off");
   }
   function catchupRestore() {
     if (!catchupFast) return;
@@ -3388,7 +3395,7 @@
     breakStatsOn = on;
     saveBool(BREAKSTATS_KEY, on);
     if (!on) hideBreakStats();
-    toast(on ? "Break stats on" : "Break stats off");
+    confirmToast(on ? "Break stats on" : "Break stats off");
   }
   function updateBreakStats(inBreakNow) {
     if (!breakStatsOn || !inBreakNow) { hideBreakStats(); return; }
@@ -3459,7 +3466,7 @@
     highlightOn = on;
     saveBool(HIGHLIGHT_KEY, on);
     if (!on) { hl.active = false; hideHlStrip(); }
-    toast(on ? "Highlight replay on: breaks replay highlights" : "Highlight replay off");
+    confirmToast(on ? "Highlight replay on: breaks replay highlights" : "Highlight replay off");
   }
   function highlightCandidates(span) {
     const p = bmPlayer();
