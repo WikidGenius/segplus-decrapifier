@@ -2255,6 +2255,11 @@ html #segfix-breakstats { max-height: calc(100% - var(--ap-floor) - 112px - 12px
 html:not(:has(#segfix-hlstrip.show)) #segfix-breakstats { max-height: calc(100% - var(--ap-floor) - 12px); }
 @media (max-height: 1000px) { html #segfix-breakstats .bs-ticker { display: none; } }
 
+/* Quiet commercials: the break's picture goes soft and dim (content.js also
+   drops the sound), then eases back when the game returns. */
+html #primaryViewer video { transition: filter 0.8s ease; }
+html.segfix-quiet #primaryViewer video { filter: blur(22px) brightness(0.55) saturate(0.8); }
+
 /* ---- Placement: one margin, one floor ----------------------------------- */
 /* Everything hangs off the same 24px edge and sits on the same line above the
    control bar. Information goes on the left (break stats, with the highlights
