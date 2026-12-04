@@ -864,6 +864,69 @@
     tl.url = ""; tl.recId = null; tl.isStatic = false; tl.segs = []; tl.liveBreaks = [];
     mediaEpoch0 = null; mpdIsStatic = false; scte = [];
   }
+  // Safari plays SEG+'s stream with its own video engine, so no manifest
+  // request ever passes through this page and the exact commercial markers
+  // stay out of reach (breaks then fall back to play-by-play estimates, which
+  // can be half a minute off). The stream address is still on the video tag:
+  // ask the same server for the same stream's DASH manifest, which carries
+  // the markers, and keep it fresh while the game is live.
+  const safariMpd = { src: "", url: "", fails: 0, busy: false, log: [], hls: null };
+  async function safariManifestTick() {
+    if (!WATCH_RE.test(location.pathname) || lastMpdSeen || safariMpd.busy) return;
+    const v = document.querySelector("#primaryViewer video");
+    const src = v ? String(v.currentSrc || v.src || "") : "";
+    if (!/\/v1\/master\//.test(src)) return;
+    if (safariMpd.src !== src) { safariMpd.src = src; safariMpd.url = ""; safariMpd.fails = 0; safariMpd.log = []; safariMpd.hls = null; }
+    if (safariMpd.fails >= 3) return;
+    safariMpd.busy = true;
+    try {
+      if (safariMpd.url) {                     // already found: refresh it
+        try {
+          const r = await rawFetch(safariMpd.url);
+          const x = r.ok ? await r.text() : "";
+          if (x.includes("<MPD")) { noteResponse(safariMpd.url, x); return; }
+        } catch (e) {}
+        safariMpd.url = "";
+      }
+      const base = src.replace("/v1/master/", "/v1/dash/");
+      const cands = [...new Set([
+        base.replace(/\.m3u8(\?|$)/, ".mpd$1"),
+        base.replace(/\/[^/?]+\.m3u8(\?|$)/, "/mix-stream1.mpd$1"),
+        base,
+      ])];
+      for (const u of cands) {
+        let st = "";
+        try {
+          const r = await rawFetch(u);
+          st = String(r.status);
+          const x = r.ok ? await r.text() : "";
+          if (x.includes("<MPD")) { safariMpd.url = r.url || u; noteResponse(safariMpd.url, x); st += " mpd"; }
+          else if (x) st += " " + x.slice(0, 50).replace(/\s+/g, " ");
+        } catch (e) { st = String(e).slice(0, 70); }
+        safariMpd.log.push({ u: u.split("?")[0].slice(-70), st });
+        if (safariMpd.url) break;
+      }
+      if (!safariMpd.url) safariMpd.fails++;
+      // Once per stream, note what the HLS playlists carry (for diagnostics).
+      if (!safariMpd.hls) {
+        const info = { master: "", tags: [], samples: [] };
+        try {
+          const m = await (await rawFetch(src)).text();
+          info.master = m.slice(0, 160).replace(/\s+/g, " ");
+          const line = m.split("\n").map((s) => s.trim()).find((s) => s && !s.startsWith("#"));
+          if (line) {
+            const mu = new URL(line, src).href;
+            const p = await (await rawFetch(mu)).text();
+            info.tags = [...new Set((p.match(/^#EXT[-A-Z0-9]+/gm) || []))].slice(0, 30);
+            info.samples = (p.match(/^#EXT-X-(?:DATERANGE|CUE|PROGRAM-DATE-TIME|SCTE35|ASSET)[^\n]*/gm) || []).slice(-4).map((s) => s.slice(0, 200));
+            noteResponse(mu, p);
+          }
+        } catch (e) { info.err = String(e).slice(0, 80); }
+        safariMpd.hls = info;
+      }
+    } finally { safariMpd.busy = false; }
+  }
+  setInterval(safariManifestTick, 8000);
   // If the player's manifest isn't the one we parsed (or we missed it, e.g. it
   // loaded before this script), fetch it ourselves.
   let manifestFetching = false;
@@ -990,7 +1053,9 @@
         const f = audioFeeds();
         const pip = document.querySelector(".nav-pip-selector");
         return {
-          videoSrc: v ? String(v.currentSrc || v.src || "").slice(0, 90) : null,
+          videoSrc: v ? String(v.currentSrc || v.src || "").slice(0, 500) : null,
+          mpdProbe: { url: safariMpd.url.split("?")[0].slice(-90), fails: safariMpd.fails, log: safariMpd.log.slice(-6), hls: safariMpd.hls },
+          segs: tl.segs.length, liveBreaks: tl.liveBreaks.slice(-4),
           tlUrl: String((tl && tl.url) || "").slice(0, 110), tlStatic: tl ? tl.isStatic : null,
           qualities: qualityChoices(),
           live: p ? p.isLive() : null, shift: p ? p.getTimeShift() : null, speed: p ? p.getPlaybackSpeed() : null,
@@ -1863,12 +1928,9 @@
   }
   function decorateModeButton() {
     if (!WATCH_RE.test(location.pathname)) return;
-    const right = q(".player-controls .right-side") || (q('[aria-label="Enter Fullscreen"], [aria-label="Exit Fullscreen"]') || {}).parentElement;
-    if (!right || right.querySelector("#segfix-modebtn")) return;
-    const wrap = buildModePicker("in-bar");
-    wrap.id = "segfix-modebtn";
-    right.insertBefore(wrap, right.firstChild);
-    updateModeButton();
+    // The watch-mode picker used to sit in SEG+'s control bar. It is now the
+    // "Commercials" row of the gear menu.
+    document.getElementById("segfix-modebtn")?.remove();
   }
   setInterval(decorateModeButton, 1000);
 
@@ -2236,10 +2298,24 @@
     if (opts.length < 2) return null;
     return { opts, current: (cur.textContent || "").trim() };
   }
+  // Some games list picture feeds here instead of sound ("Standard Broadcast",
+  // "Advanced Tracking" with the puck tracer and name tags). Same menu on
+  // SEG+'s side, but it is a video choice and it is remembered across games.
+  const FEED_KEY = "segfix-video-feed";
+  function feedsAreVideo(f) {
+    return !!f && f.opts.some((o) => /broadcast|tracking|camera|angle/i.test(o.name)) &&
+      !f.opts.some((o) => /english|spanish|espa|radio/i.test(o.name));
+  }
   function setAudioFeed(name, quiet) {
     const f = audioFeeds();
     const o = f && f.opts.find((x) => x.name === name);
     if (!o) return;
+    if (feedsAreVideo(f)) {
+      try { localStorage.setItem(FEED_KEY, name); } catch (e) {}
+      if (f.current !== name) o.b.click();
+      if (!quiet) confirmToast(name);
+      return;
+    }
     audioPref = name;
     audioPrefPage = location.pathname;
     if (f.current !== name) o.b.click();
@@ -2255,6 +2331,12 @@
     try { playing = bmPlayer().isPlaying(); } catch (e) {}
     if (!playing) return;
     audioApplied = location.pathname;
+    if (feedsAreVideo(f)) {                    // picture feeds: go back to the one picked last time
+      let want = null;
+      try { want = localStorage.getItem(FEED_KEY); } catch (e) {}
+      if (want && f.current !== want && f.opts.some((o) => o.name === want)) setAudioFeed(want, true);
+      return;
+    }
     if (f.current !== audioPref && f.opts.some((o) => o.name === audioPref)) setAudioFeed(audioPref, true);
   }
 
@@ -2380,9 +2462,10 @@
   function settingsRows() {
     const rows = [];
     if (qualityChoices().length) rows.push({ id: "q", name: "Quality", val: qualityNow() });   // none in Safari
+    rows.push({ id: "wm", name: "Commercials", val: watchMode === "auto" ? "Auto-skip" : "Skip button" });
     rows.push({ id: "s", name: "Speed", val: speedName(speedNow()) });
     const f = audioFeeds();
-    if (f) rows.push({ id: "a", name: "Audio", val: audioName(f.current) });
+    if (f) rows.push({ id: "a", name: feedsAreVideo(f) ? "Video feed" : "Audio", val: feedsAreVideo(f) ? f.current : audioName(f.current) });
     rows.push({ id: "hr", name: "Highlight replay", val: highlightOn ? "On" : "Off" });
     rows.push({ id: "bs", name: "Break stats", val: breakStatsOn ? "On" : "Off" });
     rows.push({ id: "sp", name: "Spoiler shield", val: spoilerShield ? "On" : "Off" });
@@ -2396,7 +2479,8 @@
         { v: "auto", t: "Auto", on: cur === "Auto", sure: true }];
     }
     if (id === "s") { const cur = speedNow(); return SPEEDS.map((x) => ({ v: String(x), t: speedName(x), on: Math.abs(cur - x) < 0.01 })); }
-    if (id === "a") { const f = audioFeeds(); return f ? f.opts.map((o) => ({ v: o.name, t: audioName(o.name), on: o.name === f.current })) : []; }
+    if (id === "a") { const f = audioFeeds(); const vid = feedsAreVideo(f); return f ? f.opts.map((o) => ({ v: o.name, t: vid ? o.name : audioName(o.name), on: o.name === f.current })) : []; }
+    if (id === "wm") return [{ v: "normal", t: "Skip button", on: watchMode !== "auto" }, { v: "auto", t: "Auto-skip", on: watchMode === "auto" }];
     if (id === "cu") return toggleChoices(catchupOn);
     if (id === "hr") return toggleChoices(highlightOn);
     if (id === "bs") return toggleChoices(breakStatsOn);
@@ -2420,6 +2504,8 @@
     } else if (id === "a") {
       setAudioFeed(c.v);
       setTimeout(syncRadioDelay, 50);
+    } else if (id === "wm") {
+      setMode(c.v);
     } else if (id === "cu") {
       setCatchup(c.v === "on");
     } else if (id === "hr") {
@@ -2442,7 +2528,7 @@
     const sub = w.querySelector(".st-sub");
     if (!setOpenRow) { sub.classList.remove("show"); sub.innerHTML = ""; return; }
     const choices = settingsChoices(setOpenRow);
-    const head = { q: "Quality", s: "Speed", a: "Audio", cu: "Catch up", hr: "Highlight replay", bs: "Break stats", sp: "Spoiler shield" }[setOpenRow];
+    const head = { q: "Quality", s: "Speed", a: feedsAreVideo(audioFeeds()) ? "Video feed" : "Audio", wm: "Commercials", cu: "Catch up", hr: "Highlight replay", bs: "Break stats", sp: "Spoiler shield" }[setOpenRow];
     sub.innerHTML = `<div class="st-head">${head}</div>` + choices.map((c) => {
       const waiting = setOpenRow === "q" && setConfirm && setConfirm.v === c.v;
       return `<button type="button" class="st-opt${c.on ? " on" : ""}${waiting ? " confirm" : ""}" data-v="${c.v}"><span class="st-ck">✓</span><span>${c.t}</span>` +
@@ -2456,6 +2542,9 @@
       const gap = panel.getBoundingClientRect().bottom - rowEl.getBoundingClientRect().bottom;
       // Bottom-align with the row, but never hang below the panel's bottom.
       sub.style.setProperty("--st-row-bottom", Math.max(0, Math.round(gap - 6)) + "px");
+      // Same from the top, for the menu that opens downward from our bar.
+      const gapTop = rowEl.getBoundingClientRect().top - panel.getBoundingClientRect().top;
+      sub.style.setProperty("--st-row-top", Math.max(0, Math.round(gapTop - 6)) + "px");
     }
     for (const b of sub.querySelectorAll(".st-opt")) {
       b.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); const c = choices.find((x) => x.v === b.dataset.v); if (c) chooseSetting(setOpenRow, c, b); });
@@ -2520,8 +2609,8 @@
     if (w && w.dataset.owner !== SEGFIX_ID) { w.remove(); w = null; }
     // Safari plays SEG+ through its own video engine, where SEG+ shows no
     // Quality button: the gear then goes after our own bar buttons instead.
-    const anchor = qBox || document.getElementById("segfix-statsbtn") || document.getElementById("segfix-gamesbtn") ||
-      document.getElementById("segfix-catchupbtn") || document.getElementById("segfix-modebtn");
+    const anchor = document.getElementById("segfix-statsbtn") || document.getElementById("segfix-gamesbtn") ||
+      document.getElementById("segfix-catchupbtn");
     if (!anchor) { if (w) w.remove(); document.getElementById("segfix-chatbar")?.remove(); return; }
     if (qBox) qBox.classList.add("segfix-hidden-ctl");
     if (sBox) sBox.classList.add("segfix-hidden-ctl");
@@ -2533,7 +2622,7 @@
     if (!hasChat) { if (cb) cb.remove(); }
     else {
       if (!cb) cb = buildChatButton();
-      const after = sBox || w;
+      const after = w;
       if (cb.previousElementSibling !== after) after.insertAdjacentElement("afterend", cb);
       cb.classList.toggle("on", chat.open);
       cb.title = chat.open ? "Hide chat (C)" : "Show chat (C)";
@@ -3105,9 +3194,34 @@
   // Control-bar buttons (catch-up + Utah games), next to the watch-mode picker.
   const CATCHUP_ICON = '<svg viewBox="0 0 24 24"><path d="M4 5.5v13a1 1 0 0 0 1.5.86L11 12.86a1 1 0 0 0 0-1.72L5.5 4.64A1 1 0 0 0 4 5.5z"/><path d="M13 5.5v13a1 1 0 0 0 1.5.86l5.5-6.5a1 1 0 0 0 0-1.72l-5.5-6.5A1 1 0 0 0 13 5.5z"/></svg>';
   const GAMES_ICON = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3.8 9.2h16.4M3.8 14.8h16.4M12 3.5a13.5 13.5 0 0 1 0 17M12 3.5a13.5 13.5 0 0 0 0 17" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
-  function controlRight() {
-    return q(".player-controls .right-side") || (q('[aria-label="Enter Fullscreen"], [aria-label="Exit Fullscreen"]') || {}).parentElement || null;
+  // Our own buttons sit in their own bar at the top right of the picture, not
+  // in SEG+'s control bar: down there they crowded the play controls and the
+  // volume slider. The bar shows and hides together with SEG+'s controls.
+  function toolsBox() {
+    if (!WATCH_RE.test(location.pathname)) return null;
+    const host = document.getElementById("videoPlayer") || document.getElementById("primaryViewer");
+    if (!host) return null;
+    let el = document.getElementById("segfix-tools");
+    if (el && el.dataset.owner !== SEGFIX_ID) { el.remove(); el = null; }
+    if (!el) { el = document.createElement("div"); el.id = "segfix-tools"; el.dataset.owner = SEGFIX_ID; }
+    if (el.parentElement !== host) host.appendChild(el);
+    return el;
   }
+  function controlRight() { return toolsBox(); }
+  let toolsHover = false;
+  setInterval(() => {
+    const el = document.getElementById("segfix-tools");
+    if (!el) return;
+    if (!el.dataset.wired) {
+      el.dataset.wired = "1";
+      el.addEventListener("pointerenter", () => { toolsHover = true; });
+      el.addEventListener("pointerleave", () => { toolsHover = false; });
+    }
+    const bar = document.querySelector("#primaryViewer .player-controls .left-side");
+    const barShown = !!bar && bar.offsetParent !== null && getComputedStyle(bar).visibility !== "hidden";
+    const busy = toolsHover || gamesOpen || !!document.querySelector("#segfix-settings.open");
+    el.classList.toggle("show", barShown || busy);
+  }, 250);
   function updateCatchupButton() {
     const b = document.getElementById("segfix-catchupbtn");
     if (!b) return;
@@ -3225,7 +3339,9 @@
       el.innerHTML = '<div class="gm-head"><span>Utah tonight</span><button type="button" class="gm-close" aria-label="Close">✕</button></div><div class="gm-list"></div>';
       el.querySelector(".gm-close").addEventListener("click", (e) => { e.stopPropagation(); toggleGames(false); });
     }
-    keepInLayer(el);
+    // Inside the player, under our bar (so it follows fullscreen too).
+    const host = document.getElementById("videoPlayer") || document.getElementById("primaryViewer");
+    if (host) { if (el.parentElement !== host) host.appendChild(el); } else keepInLayer(el);
     return el;
   }
   function renderGames() {
