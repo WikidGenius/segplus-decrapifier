@@ -1583,6 +1583,13 @@
       pbp.summary = j;
       pbp.raw = plays;
       pbp.goals = extractGoals(plays, m.hockey);
+      // Hockey: ESPN stamps the faceoff that restarts play after each goal
+      // (about 45s later). That is where the celebration and the broadcast's
+      // replays end, so it is where the clip ends too.
+      if (m.hockey) {
+        const faceoffs = plays.filter((pl) => pl && pl.wallclock && pl.type && /face ?off/i.test(pl.type.text || "")).map((pl) => Date.parse(pl.wallclock) / 1000);
+        for (const g of pbp.goals) { const f = g.w != null ? faceoffs.find((x) => x > g.w + 5) : null; g.wEnd = f != null ? f : null; }
+      }
       pbp.periodBreaks = m.hockey ? {} : extractPeriodBreaks(plays);
       const first = plays.find((pl) => pl.wallclock && (m.hockey ? /face ?off/i.test(pl.type.text) : true));
       pbp.tipReal = first ? Date.parse(first.wallclock) / 1000 : null;
@@ -4080,6 +4087,13 @@
   // and-1 is over in a few seconds, so basketball clips are much shorter.
   const reelLead = () => (pbp.hockey ? 10 : 7);
   const reelLen = () => (pbp.hockey ? 22 : 13);
+  // How long one clip runs, from its start. A goal runs to the next faceoff
+  // when ESPN has it (at least 20s, at most 75s: a commercial can sit between
+  // a goal and the faceoff); anything else gets the fixed length.
+  function clipLen(g) {
+    if (pbp.hockey && g && g.wEnd != null) return reelLead() + Math.max(20 - reelLead(), Math.min(75 - reelLead(), g.wEnd - g.w - 1));
+    return reelLen();
+  }
   function goLiveNow() {
     const b = findLiveButton();
     if (b) b.click(); else { try { bmPlayer().timeShift(0); } catch (e) {} }
@@ -4130,7 +4144,7 @@
       if (reel.token !== my) return;
       reel.idx = i; hl.shown.add(i); renderHlStrip(true);
       try { p.play(); } catch (err) {}
-      await sleep(reelLen() * 1000);
+      await sleep(clipLen(g) * 1000);
     }
     if (reel.token !== my) return;
     reel.running = false; reel.idx = null;
@@ -4162,7 +4176,7 @@
       const next = order.find((x) => x[0] > now + 1);          // the next moment still ahead
       if (!next) { ended = true; break; }
       const [e, i] = next;
-      const start = e - reelLead(), end = start + reelLen();
+      const start = e - reelLead(), end = start + clipLen(pbp.goals[i]);
       // Far enough ahead: jump to just before it. Already inside its lead-in: keep rolling.
       if (start > now + 1 && !(await softSeek(start))) break;
       if (reel.token !== my) return;
@@ -4401,7 +4415,7 @@
       misses = 0;
       reel.idx = i; hl.shown.add(i); renderHlStrip(true);
       try { p.play(); } catch (err) {}
-      for (let s = 0; s < reelLen() * 2 && filler.active && filler.token === my; s++) await sleep(500);
+      for (let s = 0; s < clipLen(g) * 2 && filler.active && filler.token === my; s++) await sleep(500);
     }
   }
   function fillerTick(now) {
