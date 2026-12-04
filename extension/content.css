@@ -2634,3 +2634,76 @@ html #segfix-breakstats.compact .bs-body, html #segfix-breakstats.compact .bs-st
 html #segfix-breakstats.compact .bs-srow { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; margin: 0; padding: 0; font: 600 12px/17px var(--ap-font); }
 html #segfix-breakstats.compact .bs-srow .bs-sl { font: 400 11px/17px var(--ap-font); color: var(--ap-label2); padding: 0 6px; white-space: nowrap; }
 html #segfix-breakstats.compact .bs-srow .bs-sb { text-align: right; }
+
+/* ---- Toolbar: three switches and More -------------------------------------
+   Catch Up, Highlights and Stats are the things flipped while watching, so
+   they are the buttons. Games and chat moved into the More menu. */
+html #segfix-tools > #segfix-gamesbtn, html #segfix-tools > #segfix-chatbar { display: none; }
+html #segfix-tools > #segfix-catchupbtn { order: 1; }
+html #segfix-tools > #segfix-hlbtn { order: 2; }
+html #segfix-tools > #segfix-statsbtn { order: 3; }
+html #segfix-tools > #segfix-settings { order: 4; }
+html #segfix-tools #segfix-settings .st-gear svg { fill: currentColor; }
+html #segfix-settings .st-panel { max-height: min(600px, 78vh); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+html #segfix-settings .st-panel::-webkit-scrollbar { display: none; }
+
+/* ---- Materials, by the book -------------------------------------------------
+   Apple's guidance (HIG, Materials): Liquid Glass is for controls and
+   navigation, not content. Clear glass is for small controls over media;
+   anything with a lot of text uses the regular variant, which blurs more and
+   pulls the background's brightness down further. Content uses a standard
+   material with no glass highlights.
+     - clear:    toolbar capsule, highlight cards, bubbles, replay badge, skip
+     - regular:  More menu and its submenu, start chooser, Utah tonight
+     - standard: the stats panel (it is content, not a control)
+   One deviation: Apple suggests a 35% dark layer under clear glass over bright
+   media. White ice needs more for white text to stay readable, so clear glass
+   here dims by about half. */
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  html #segfix-settings .st-panel, html #segfix-settings .st-sub, html #segfix-chooser .ch-card, html #segfix-games {
+    background:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.10) 0%, rgba(255, 255, 255, 0) 30%),
+      rgba(20, 22, 26, 0.46);
+    -webkit-backdrop-filter: blur(30px) saturate(1.6) brightness(0.42);
+    backdrop-filter: blur(30px) saturate(1.6) brightness(0.42);
+    box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.4), inset 0 0 0 0.5px rgba(255, 255, 255, 0.18),
+      0 16px 48px rgba(0, 0, 0, 0.36), 0 2px 8px rgba(0, 0, 0, 0.2);
+  }
+  html #segfix-breakstats {
+    background: rgba(22, 24, 28, 0.5);
+    -webkit-backdrop-filter: blur(24px) saturate(1.4) brightness(0.5);
+    backdrop-filter: blur(24px) saturate(1.4) brightness(0.5);
+    box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.14), 0 8px 24px rgba(0, 0, 0, 0.26);
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  html #segfix-settings .st-panel, html #segfix-settings .st-sub, html #segfix-chooser .ch-card, html #segfix-games, html #segfix-breakstats {
+    background: var(--ap-surface); -webkit-backdrop-filter: none; backdrop-filter: none;
+  }
+}
+@media (prefers-contrast: more) {
+  html #segfix-settings .st-panel, html #segfix-settings .st-sub, html #segfix-chooser .ch-card, html #segfix-games, html #segfix-breakstats {
+    background: #000000; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: inset 0 0 0 1.5px #ffffff;
+  }
+}
+
+/* Pinned during play: "Extra stats" and/or our own "Score bug". With the bug
+   on, the board starts where the broadcast's bug is and covers it; the bug
+   part is opaque (it has to hide theirs), the stats part stays a material. */
+html #segfix-breakstats.compact:not(.with-stats) .bs-stats { display: none; }
+html #segfix-breakstats#segfix-breakstats.compact.with-bug { padding: 0; background: #0b0d10; -webkit-backdrop-filter: none; backdrop-filter: none; }
+html #segfix-breakstats.compact.with-bug .bs-score-line:not(.bs-mini) {
+  display: grid; margin: 0; border-radius: 0; box-sizing: border-box; height: calc(var(--ch, 80px) - 18px); padding: 0 10px;
+  font-size: clamp(16px, calc(var(--ch, 80px) * 0.36), 30px); line-height: 1.1;
+}
+html #segfix-breakstats.compact.with-bug .bs-score-line img.bs-logo { width: calc(var(--ch, 80px) * 1.25); height: calc(var(--ch, 80px) * 1.25); }
+html #segfix-breakstats.compact.with-bug .bs-status { display: block; margin: 0; padding: 0; height: 18px; border-radius: 0; font: 500 11px/18px var(--ap-font); background: #14161a; }
+html #segfix-breakstats.compact.with-bug .bs-stats { padding: 4px 10px; background: #14161a; box-shadow: inset 0 0.5px 0 var(--ap-line); }
+/* More menu on a Mac: rows are denser, as menus are there. Touch keeps 44px. */
+@media (hover: hover) and (pointer: fine) {
+  html #segfix-settings .st-row { min-height: 34px; height: 34px; }
+  html #segfix-settings .st-group { padding-top: 8px; padding-bottom: 2px; }
+}
+html #segfix-tools #segfix-settings .st-gear svg circle { fill: currentColor; stroke: none; }
+/* The More button is three dots, not a gear: it doesn't turn when the menu opens. */
+html #segfix-settings.open .st-gear svg, html #segfix-settings .st-gear svg { transform: none; transition: none; }

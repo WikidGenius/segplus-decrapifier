@@ -694,7 +694,7 @@
   // Off unless asked for: the broadcast's own bug already has score, shots,
   // period and clock. The on-video stats strip was cut for the same reason.
   let scoreBarAt = "off";
-  try { const v = localStorage.getItem(SCOREBAR_KEY); if (v === "above") scoreBarAt = v; } catch (e) {}
+  // (Retired: the score bug option on the video replaces it.)
   function setScoreBar(v) {
     scoreBarAt = v;
     try { localStorage.setItem(SCOREBAR_KEY, v); } catch (e) {}
@@ -2738,6 +2738,7 @@
   // Hover a row: its choices open beside it; click one to pick.
   // SEG+'s Speed button's spot holds a Chat button on live games.
   const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+  const MORE_ICON = '<svg viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="18.5" cy="12" r="1.9"/></svg>';
   const GEAR = '<svg viewBox="0 0 24 24"><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2-1.6a.5.5 0 0 0 .1-.6l-1.9-3.3a.5.5 0 0 0-.6-.2l-2.4 1a7.3 7.3 0 0 0-1.7-1l-.4-2.6a.5.5 0 0 0-.5-.4h-3.8a.5.5 0 0 0-.5.4l-.4 2.6a7.3 7.3 0 0 0-1.7 1l-2.4-1a.5.5 0 0 0-.6.2L2.5 8.8a.5.5 0 0 0 .1.6l2 1.6a7.6 7.6 0 0 0 0 2l-2 1.6a.5.5 0 0 0-.1.6l1.9 3.3c.1.2.4.3.6.2l2.4-1c.5.4 1.1.7 1.7 1l.4 2.6c0 .2.2.4.5.4h3.8c.3 0 .5-.2.5-.4l.4-2.6c.6-.3 1.2-.6 1.7-1l2.4 1c.2.1.5 0 .6-.2l1.9-3.3a.5.5 0 0 0-.1-.6zM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg>';
   const CHAT_ICON = '<svg viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4.2 3.6A.5.5 0 0 1 5 19.2V16a2.5 2.5 0 0 1-1-2V5.5z"/></svg>';
   const ARROW = '<svg viewBox="0 0 24 24"><path d="M14.5 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -2772,20 +2773,27 @@
   let setConfirm = null;        // { v, at } waiting for a second click (lower quality)
   // Rows are grouped by what they are for: what happens in a commercial
   // break, and how the game itself plays.
+  // The More menu. Top-level buttons are the three things you flip while
+  // watching (Catch Up, Highlights, Stats); everything else lives here, in
+  // the order it gets used: where to jump, how it plays, what happens at a
+  // commercial, what is on screen, and the rest.
   function settingsRows() {
     const rows = [];
-    const G1 = "Commercial breaks", G2 = "Playback";
-    rows.push({ g: G1, id: "wm", name: "Skipping", val: watchMode === "auto" ? "Automatic" : "Skip button" });
-    rows.push({ g: G1, id: "hr", name: "Play highlights", val: highlightOn ? "On" : "Off" });
-    rows.push({ g: G1, id: "qc", name: "Blur and quiet", val: quietOn ? "On" : "Off" });
-    rows.push({ g: G1, id: "bs", name: "Show stats", val: breakStatsOn ? "On" : "Off" });
+    const G1 = "Watch", G2 = "Commercial breaks", G3 = "On screen", G4 = "More";
+    rows.push({ g: G1, id: "go", name: "Jump to", val: "" });
     const f = audioFeeds();
-    if (f) rows.push({ g: G2, id: "a", name: feedsAreVideo(f) ? "Video feed" : "Audio", val: feedsAreVideo(f) ? f.current : audioName(f.current) });
-    rows.push({ g: G2, id: "s", name: "Speed", val: speedName(speedNow()) });
-    if (qualityChoices().length) rows.push({ g: G2, id: "q", name: "Quality", val: qualityNow() });   // none in Safari
-    rows.push({ g: G2, id: "sb", name: "Score bar", val: scoreBarAt === "above" ? "On" : "Off" });
-    rows.push({ g: G2, id: "go", name: "Go to", val: "" });
-    rows.push({ g: G2, id: "sp", name: "Spoiler shield", val: spoilerShield ? "On" : "Off" });
+    if (f) rows.push({ g: G1, id: "a", name: feedsAreVideo(f) ? "Video feed" : "Audio", val: feedsAreVideo(f) ? f.current : audioName(f.current) });
+    rows.push({ g: G1, id: "s", name: "Speed", val: speedName(speedNow()) });
+    if (qualityChoices().length) rows.push({ g: G1, id: "q", name: "Quality", val: qualityNow() });   // none in Safari
+    rows.push({ g: G2, id: "wm", name: "Skip commercials", val: watchMode === "auto" ? "Automatically" : "With a button" });
+    rows.push({ g: G2, id: "hr", name: "Play highlights", val: highlightOn ? "On" : "Off" });
+    rows.push({ g: G2, id: "qc", name: "Blur and lower volume", val: quietOn ? "On" : "Off" });
+    rows.push({ g: G2, id: "bs", name: "Show stats", val: breakStatsOn ? "On" : "Off" });
+    rows.push({ g: G3, id: "xs", name: "Extra stats", val: overlayPinned ? "On" : "Off" });
+    rows.push({ g: G3, id: "ob", name: "Score bug", val: ownBugOn ? "On" : "Off" });
+    rows.push({ g: G3, id: "sp", name: "Hide scores", val: spoilerShield ? "On" : "Off" });
+    rows.push({ g: G4, id: "gm", name: "Utah tonight", val: "" });
+    if (chatEl() && isLiveNow()) rows.push({ g: G4, id: "ch", name: "Chat", val: chat.open ? "On" : "Off" });
     return rows;
   }
   function settingsChoices(id) {
@@ -2797,12 +2805,16 @@
     }
     if (id === "s") { const cur = speedNow(); return SPEEDS.map((x) => ({ v: String(x), t: speedName(x), on: Math.abs(cur - x) < 0.01 })); }
     if (id === "a") { const f = audioFeeds(); const vid = feedsAreVideo(f); return f ? f.opts.map((o) => ({ v: o.name, t: vid ? o.name : audioName(o.name), on: o.name === f.current })) : []; }
-    if (id === "wm") return [{ v: "auto", t: "Automatic", on: watchMode === "auto" }, { v: "normal", t: "Skip button", on: watchMode !== "auto" }];
+    if (id === "wm") return [{ v: "auto", t: "Automatically", on: watchMode === "auto" }, { v: "normal", t: "With a button", on: watchMode !== "auto" }];
+    if (id === "xs") return toggleChoices(overlayPinned);
+    if (id === "ob") return toggleChoices(ownBugOn);
+    if (id === "gm") return [{ v: "open", t: "Show tonight's games", on: false }];
+    if (id === "ch") return toggleChoices(chat.open);
     if (id === "cu") return toggleChoices(catchupOn);
     if (id === "hr") return toggleChoices(highlightOn);
     if (id === "sb") return [{ v: "above", t: "On", on: scoreBarAt === "above" }, { v: "off", t: "Off", on: scoreBarAt === "off" }];
     if (id === "go") {
-      const c = [{ v: "0", t: "The start", on: false }, { v: "tip", t: sportIsHockey() ? "Puck drop" : "Tip-off", on: false }];
+      const c = [{ v: "0", t: "Start of Broadcast", on: false }, { v: "tip", t: "Start of Game", on: false }];
       if (isLiveNow()) c.push({ v: "-1", t: "Live", on: false });
       return c;
     }
@@ -2839,6 +2851,16 @@
     } else if (id === "go") {
       closeSettings();
       doStart(c.v);
+    } else if (id === "gm") {
+      closeSettings();
+      setTimeout(() => toggleGames(true), 60);     // after this click has finished closing things
+      return;
+    } else if (id === "xs") {
+      setExtraStats(c.v === "on");
+    } else if (id === "ob") {
+      setOwnBug(c.v === "on");
+    } else if (id === "ch") {
+      toggleChat(c.v === "on");
     } else if (id === "qc") {
       setQuiet(c.v === "on");
     } else if (id === "bs") {
@@ -2860,7 +2882,7 @@
     const sub = w.querySelector(".st-sub");
     if (!setOpenRow) { sub.classList.remove("show"); sub.innerHTML = ""; return; }
     const choices = settingsChoices(setOpenRow);
-    const head = { q: "Quality", s: "Speed", a: feedsAreVideo(audioFeeds()) ? "Video feed" : "Audio", wm: "Skipping", go: "Go to", sb: "Score bar", qc: "Blur and quiet", cu: "Catch up", hr: "Play highlights", bs: "Show stats", sp: "Spoiler shield" }[setOpenRow];
+    const head = { q: "Quality", s: "Speed", a: feedsAreVideo(audioFeeds()) ? "Video feed" : "Audio", wm: "Skip commercials", go: "Jump to", sb: "Score bar above video", qc: "Blur and lower volume", cu: "Catch up", hr: "Play highlights", bs: "Show stats", sp: "Hide scores", gm: "Utah tonight", ch: "Chat", xs: "Extra stats", ob: "Score bug" }[setOpenRow];
     sub.innerHTML = `<div class="st-head">${head}</div>` + choices.map((c) => {
       const waiting = setOpenRow === "q" && setConfirm && setConfirm.v === c.v;
       return `<button type="button" class="st-opt${c.on ? " on" : ""}${waiting ? " confirm" : ""}" data-v="${c.v}"><span class="st-ck">✓</span><span>${c.t}</span>` +
@@ -2904,7 +2926,7 @@
     const w = document.createElement("div");
     w.id = "segfix-settings";
     w.dataset.owner = SEGFIX_ID;
-    w.innerHTML = `<button type="button" class="st-gear" aria-label="Settings" title="Settings">${GEAR}</button>` +
+    w.innerHTML = `<button type="button" class="st-gear" aria-label="More" title="More">${MORE_ICON}</button>` +
       '<div class="st-menu"><div class="st-sub"></div><div class="st-panel" role="menu"></div></div>';
     w.addEventListener("mouseenter", openSettings);
     w.addEventListener("mouseleave", () => { clearTimeout(setCloseTimer); setCloseTimer = setTimeout(closeSettings, 280); });
@@ -3724,7 +3746,15 @@
   setInterval(decorateGamesButton, 1000);
   // "Stats" button: shows the stats panel and the highlights any time, not
   // only during a break. Off again with a second click.
-  let overlayPinned = false;      // score and stats panel pinned on
+  // Two separate things can stay on screen during play, both off to begin with:
+  //   Extra stats: a slim board under the broadcast's score bug
+  //   Score bug:   our own score bug, laid over the broadcast's
+  const XSTATS_KEY = "segfix-extra-stats", OWNBUG_KEY = "segfix-own-bug";
+  let overlayPinned = false;      // "Extra stats"
+  let ownBugOn = false;           // "Score bug"
+  try { overlayPinned = localStorage.getItem(XSTATS_KEY) === "1"; ownBugOn = localStorage.getItem(OWNBUG_KEY) === "1"; } catch (e) {}
+  function setExtraStats(on) { overlayPinned = !!on; try { localStorage.setItem(XSTATS_KEY, on ? "1" : "0"); } catch (e) {} decorateStatsButton(); }
+  function setOwnBug(on) { ownBugOn = !!on; try { localStorage.setItem(OWNBUG_KEY, on ? "1" : "0"); } catch (e) {} bsSig = ""; }
   let hlPinned = false;           // highlights row pinned on
   const HL_ICON = '<svg viewBox="0 0 24 24"><path d="M12 3.6l2.5 5.3 5.8.7-4.3 4 1.1 5.8L12 16.6l-5.1 2.8 1.1-5.8-4.3-4 5.8-.7z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>';
   const STATS_ICON = '<svg viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
@@ -3740,11 +3770,11 @@
       b.type = "button";
       b.id = "segfix-statsbtn";
       b.innerHTML = STATS_ICON + "<span>Stats</span>";
-      b.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); overlayPinned = !overlayPinned; decorateStatsButton(); });
+      b.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); setExtraStats(!overlayPinned); });
       after.insertAdjacentElement("afterend", b);
     }
     b.classList.toggle("on", overlayPinned);
-    b.title = overlayPinned ? "Hide the score and stats" : "Show the score and stats";
+    b.title = overlayPinned ? "Hide the extra stats" : "Show extra stats under the score bug";
     b.setAttribute("aria-pressed", String(overlayPinned));
     // Highlights have their own button: the row and the stats panel are
     // shown and hidden separately.
@@ -4046,7 +4076,7 @@
   // width, stats only: the bug already has score, shots, period and clock).
   // Measured on a Mammoth broadcast: the bug spans about 5.5% to 26% of the
   // picture's width and ends about 19% down.
-  const BUG = { x: 0.055, w: 0.205, y: 0.2 };
+  const BUG = { x: 0.055, w: 0.205, top: 0.066, h: 0.118, y: 0.195 };
   function placeCompactStats(el) {
     const v = document.querySelector("#primaryViewer video"), host = el.parentElement;
     if (!v || !host) return;
@@ -4055,7 +4085,10 @@
     const ar = v.videoWidth && v.videoHeight ? v.videoWidth / v.videoHeight : 16 / 9;
     if (w / h > ar) { const nw = h * ar; x += (w - nw) / 2; w = nw; } else { const nh = w / ar; y += (h - nh) / 2; h = nh; }   // the picture inside the box
     el.style.setProperty("--cx", Math.round(x + BUG.x * w) + "px");
-    el.style.setProperty("--cy", Math.round(y + BUG.y * h) + "px");
+    // Our own score bug sits on top of the broadcast's; without it the stats
+    // start just under theirs.
+    el.style.setProperty("--cy", Math.round(y + (ownBugOn ? BUG.top : BUG.y) * h) + "px");
+    el.style.setProperty("--ch", Math.round(BUG.h * h) + "px");
     el.style.setProperty("--cw", Math.round(BUG.w * w) + "px");
   }
   function updateBreakStats(inBreakNow, compact) {
@@ -4063,6 +4096,8 @@
     const el = getBreakStats();
     el.classList.add("show");
     el.classList.toggle("compact", !!compact);
+    el.classList.toggle("with-bug", !!compact && ownBugOn);
+    el.classList.toggle("with-stats", !!compact && overlayPinned);
     if (compact) placeCompactStats(el);
     fetchUtahGames();                       // keep tonight's other game warm (30s cache inside)
     const other = gamesCache.rows.find((r) => (r.league === "NHL") !== !!pbp.hockey) || null;
@@ -4608,7 +4643,8 @@
     updateReplayBadge();
     const inAd = span ? true : inBreak();
     const natural = !!span || hl.active || inAd || filler.active;
-    updateBreakStats(natural || overlayPinned, overlayPinned && !natural);
+    const pinned = overlayPinned || ownBugOn;
+    updateBreakStats(natural || pinned, pinned && !natural);
     // Quiet the break itself: commercials only, not intermissions, and not
     // while a highlight is playing in the break's place.
     const isHalf = now != null && allBreaks().halves.some((b) => now >= b.start - 0.5 && now < b.end);
