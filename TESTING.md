@@ -10,7 +10,7 @@ Nothing below has been run in real Safari yet. For anything that fails, press Sh
 
 ## Start chooser
 5. Start of Broadcast, Puck Drop or Tip Off, and (live only) Join Live each land where they say.
-6. Catch Up on + Puck Drop or Tip Off: goes to puck drop or tip-off, then plays highlights only.
+6. Catch Up (live) or Turbo (recording) on + Puck Drop or Tip Off: goes to the start of the game, then plays highlights only.
 7. On a recording, Puck Drop lands about 3 seconds before the puck drops.
 
 ## Timing (send a Shift+D paste at each)

@@ -2219,7 +2219,7 @@
     const opt = (a, icon, title, sub, extra, sel) =>
       `<button type="button" class="ch-opt${sel ? " sel" : ""}" data-a="${a}"><span class="ic">${icon}</span>` +
       `<span class="tx"><span class="t">${title}</span><span class="s">${sub}</span></span>${extra || ""}</button>`;
-    const cuSwitch = `<span class="ch-cu${chooserCatchUp ? " on" : ""}" role="switch" aria-checked="${chooserCatchUp}" aria-label="Catch Up" tabindex="0"><span class="lb">Catch Up</span><span class="sw"></span></span>`;
+    const cuSwitch = `<span class="ch-cu${chooserCatchUp ? " on" : ""}" role="switch" aria-checked="${chooserCatchUp}" aria-label="${live ? "Catch Up" : "Turbo"}" tabindex="0"><span class="lb">${live ? "Catch Up" : "Turbo"}</span><span class="sw"></span></span>`;
     el.innerHTML =
       '<div class="ch-card" role="dialog" aria-label="Where to start">' +
         '<div class="ch-top">' +
@@ -2231,7 +2231,7 @@
           opt("tip", '<svg viewBox="0 0 24 24"><path d="M8 5.14v13.72a1 1 0 0 0 1.5.86l11.14-6.86a1 1 0 0 0 0-1.72L9.5 4.28A1 1 0 0 0 8 5.14z"/></svg>', (sportIsHockey() ? "Puck Drop" : "Tip Off"), "Start of the game", cuSwitch, !live) +
           (live ? opt("live", '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M4.9 4.9a10 10 0 0 0 0 14.2M19.1 4.9a10 10 0 0 1 0 14.2M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>', "Join Live", "What's happening right now", "", true) : "") +
         "</div>" +
-        '<p class="ch-note">Catch Up plays only the highlights until you\'re live, or until the replay ends.</p>' +
+        '<p class="ch-note">' + (live ? "Catch Up plays only the highlights until you\'re live." : "Turbo plays only the highlights, to the end of the replay.") + '</p>' +
         '<div class="ch-foot">' +
           '<button type="button" class="ch-continue" data-a="resume">Continue from current position</button>' +
         "</div>" +
@@ -3421,11 +3421,20 @@
     // normally clears the control bar) settles at the bottom edge.
     root.classList.toggle("segfix-bar-hidden", !barShown);
   }, 250);
+  const reelName = () => (isLiveNow() ? "Catch Up" : "Turbo");
   function updateCatchupButton() {
     const b = document.getElementById("segfix-catchupbtn");
     if (!b) return;
     b.classList.toggle("on", reel.running);
-    b.title = reel.running ? "Catch up is on: highlights only. Click to keep watching from here." : "Catch up: jump from highlight to highlight";
+    // Same thing, two names: Catch Up on a live game (it ends by going live),
+    // Turbo on a recording (it runs to the end).
+    const nm = reelName();
+    b.title = reel.running ? nm + " is on: highlights only. Click to keep watching from here." : nm + ": jump from highlight to highlight";
+    const lb = b.querySelector("span");
+    if (lb && lb.textContent !== nm) lb.textContent = nm;
+    // While it runs, the commercial features stand down (skip button, break
+    // panel, blur and quiet, break highlights): clips already stop at a commercial.
+    root.classList.toggle("segfix-reel-on", reel.running);
     b.setAttribute("aria-pressed", String(reel.running));
   }
   function decorateCatchupButton() {
@@ -3444,7 +3453,7 @@
     }
     updateCatchupButton();
   }
-  setInterval(decorateCatchupButton, 1000);
+  setInterval(() => { decorateCatchupButton(); updateCatchupButton(); }, 1000);   // the name follows live vs recording
 
   // ---- 4) Other Utah games -----------------------------------------------------
   // Tonight's Jazz and Mammoth games from ESPN's scoreboards (the same public
