@@ -3125,13 +3125,29 @@
     const ab = (c) => (c && c.team && c.team.abbreviation) || "";
     return `${base} · ${ab(r.mine)} ${r.mine.score ?? ""} – ${ab(r.opp)} ${r.opp ? r.opp.score ?? "" : ""} · ${(st.type && st.type.shortDetail) || ""}`;
   }
+  // The other Utah game as a small score bug (away team first), for the break panel.
+  function otherGameBugHtml(r) {
+    const st = r.ev.status || {};
+    const type = (st.type && st.type.state) || "pre";
+    const away = r.mine.homeAway === "home" ? r.opp : r.mine;
+    const home = r.mine.homeAway === "home" ? r.mine : r.opp;
+    const ab = (c) => (c && c.team && (c.team.abbreviation || c.team.displayName)) || "";
+    const sc = (c) => (type === "pre" || !c ? "" : `<b class="bs-score">${escHtml(c.score ?? "")}</b>`);
+    const ca = teamColor(away && away.team), ch = teamColor(home && home.team);
+    const vars = (ca ? `--bs-away:${ca};` : "") + (ch ? `--bs-home:${ch};` : "");
+    const status = type === "pre"
+      ? new Date(r.date).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+      : (st.type && st.type.shortDetail) || (type === "post" ? "Final" : "Live");
+    return `<div class="bs-score-line bs-mini" style="${vars}"><span>${escHtml(ab(away))} ${sc(away)}</span><span class="bs-at">@</span><span>${sc(home)} ${escHtml(ab(home))}</span></div>` +
+      `<div class="bs-status">${escHtml(status)}</div>`;
+  }
   function gameRowHtml(r) {
     const mine = r.mine.team || {}, opp = r.opp ? r.opp.team || {} : {};
-    const matchup = r.mine.homeAway === "home"
-      ? `${escHtml(opp.displayName || "")} at ${escHtml(mine.displayName || "")}`
-      : `${escHtml(mine.displayName || "")} at ${escHtml(opp.displayName || "")}`;
+    // Short names ("Mammoth at Golden Knights"): full ones don't fit on one line.
+    const nm = (t) => escHtml(t.shortDisplayName || t.name || t.displayName || "");
+    const matchup = r.mine.homeAway === "home" ? `${nm(opp)} at ${nm(mine)}` : `${nm(mine)} at ${nm(opp)}`;
     // Two-colour tile behind the league name: away team's colour, then home's.
-    const col = (c) => readableTeamColor(c && c.team && (c.team.color || c.team.alternateColor));
+    const col = (c) => teamColor(c && c.team);
     const awayC = r.mine.homeAway === "home" ? col(r.opp) : col(r.mine);
     const homeC = r.mine.homeAway === "home" ? col(r.mine) : col(r.opp);
     const tile = (awayC ? `--gm-a:${awayC};` : "") + (homeC ? `--gm-b:${homeC};` : "");
@@ -3250,14 +3266,38 @@
     const pair = order.length === 2 && byId.get(order[0]) && byId.get(order[1])
       ? [byId.get(order[0]), byId.get(order[1])] : teams.slice(0, 2);
     const maps = pair.map((t) => { const m = new Map(); for (const s of t.statistics || []) if (s && s.name) m.set(s.name, s); return m; });
-    const want = pbp.hockey
-      ? ["shotsOnGoal", "saves", "powerPlayGoals", "penaltyMinutes", "hits", "blockedShots", "faceoffPct"]
-      : ["fieldGoalPct", "threePointFieldGoalPct", "freeThrowPct", "rebounds", "assists", "turnovers", "steals", "blocks"];
+    // What to show, in order. Names are ESPN's (checked against live NHL and
+    // NBA box scores, Dec 2026); the first name of each list that both teams
+    // have is used. "frac" joins two stats as made/attempts.
+    const pct = (v) => String(Math.round(parseFloat(v))) + "%";
+    const want = pbp.hockey ? [
+      { label: "Shots", names: ["shotsTotal", "shotsOnGoal", "shots"] },
+      { label: "Power play", frac: ["powerPlayGoals", "powerPlayOpportunities"] },
+      { label: "Faceoff %", names: ["faceoffPercent", "faceoffPct"], fmt: pct },
+      { label: "Hits", names: ["hits"] },
+      { label: "Blocked shots", names: ["blockedShots"] },
+    ] : [
+      { label: "Field goal %", names: ["fieldGoalPct"], fmt: pct },
+      { label: "Three point %", names: ["threePointFieldGoalPct"], fmt: pct },
+      { label: "Rebounds", names: ["totalRebounds", "rebounds"] },
+      { label: "Turnovers", names: ["turnovers", "totalTurnovers"] },
+      { label: "Assists", names: ["assists"] },
+    ];
+    const val = (m, n) => { const s = m.get(n); return s && s.displayValue != null && s.displayValue !== "" ? String(s.displayValue) : null; };
     const rows = [];
-    for (const name of want) {
-      const a = maps[0].get(name), b = maps[1].get(name);
-      if (a && b && a.displayValue != null && b.displayValue != null) rows.push({ label: a.label || name, a: a.displayValue, b: b.displayValue });
-      if (rows.length >= 4) break;
+    for (const w of want) {
+      if (w.frac) {
+        const [g, o] = w.frac;
+        const a = val(maps[0], g), ao = val(maps[0], o), b = val(maps[1], g), bo = val(maps[1], o);
+        if (a != null && ao != null && b != null && bo != null) rows.push({ label: w.label, a: a + "/" + ao, b: b + "/" + bo });
+        continue;
+      }
+      for (const n of w.names) {
+        const a = val(maps[0], n), b = val(maps[1], n);
+        if (a == null || b == null) continue;
+        rows.push({ label: w.label, a: w.fmt ? w.fmt(a) : a, b: w.fmt ? w.fmt(b) : b });
+        break;
+      }
     }
     if (!rows.length) {
       for (const [name, a] of maps[0]) {
@@ -3276,6 +3316,17 @@
   // it reads. Anything missing or unparseable falls back (home side: the
   // theme accent, away side: a neutral light gray) and leaves that side's
   // numbers white.
+  // A team's colour for bars, tiles and the score bug. ESPN lists a primary
+  // and an alternate; a near-black primary (Utah Mammoth and Vegas are both
+  // listed that way) says nothing on a dark panel, so the alternate is used.
+  function teamColor(team) {
+    if (!team) return null;
+    const hex = (v) => { const m = /^#?([0-9a-f]{6})$/i.exec(String(v || "").trim()); return m ? m[1] : null; };
+    const p = hex(team.color), alt = hex(team.alternateColor);
+    const peak = (h) => Math.max(parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16));
+    const pick = p && peak(p) >= 96 ? p : (alt && peak(alt) >= 96 ? alt : (p || alt));
+    return readableTeamColor(pick || team.color || team.alternateColor);
+  }
   function readableTeamColor(raw) {
     if (typeof raw !== "string") return null;
     let h = raw.trim().replace(/^#/, "");
@@ -3293,7 +3344,7 @@
     const cs = (comp && comp.competitors) || [];
     const pick = (side, idx) => {
       const c = cs.find((x) => x.homeAway === side) || cs[idx] || {};
-      return readableTeamColor(c.team && (c.team.color || c.team.alternateColor));
+      return teamColor(c.team);
     };
     const away = pick("away", 0), home = pick("home", 1);
     return {
@@ -3309,7 +3360,8 @@
   // unparseable side or a zero total gets no bar.
   function statBarHtml(r, tc) {
     const a = parseFloat(r.a), b = parseFloat(r.b);
-    if (!isFinite(a) || !isFinite(b) || a + b <= 0) return "";
+    // Nothing to compare yet (0 and 0): an empty track, so the rows stay evenly spaced.
+    if (!isFinite(a) || !isFinite(b) || a + b <= 0) return '<div class="bs-bars"><span class="bs-half bs-ha"></span><span class="bs-half bs-hb"></span></div>';
     const wa = Math.round((a / (a + b)) * 1000) / 10;
     const wb = Math.round((b / (a + b)) * 1000) / 10;
     return `<div class="bs-bars"><span class="bs-half bs-ha"><i style="width:${wa}%;background:${tc.awayBar}"></i></span>` +
@@ -3378,7 +3430,7 @@
       if (spoilerShield) {
         html += '<div class="bs-status">Scores hidden by the spoiler shield</div>';
       } else {
-        html += `<div class="bs-other-line">${escHtml(gameRowText(other))}</div>`;
+        html += otherGameBugHtml(other);
         if (otherPbp.id === other.ev.id && otherPbp.lines.length) {
           html += '<ul class="bs-ticker">' + otherPbp.lines.map((l) => `<li>${escHtml(l)}</li>`).join("") + "</ul>";
         }
