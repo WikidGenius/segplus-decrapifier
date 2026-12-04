@@ -2737,7 +2737,6 @@
           scorer,
           txt: shortPlayText(pl),
           kind: "GOAL",
-          teamId: (pl.team && pl.team.id) || "",
         });
         continue;
       }
@@ -2848,7 +2847,6 @@
         scorer: bbName(pl),
         txt: shortPlayText(pl),
         kind,
-        teamId: (pl.team && pl.team.id) || "",
         rank: BB_KIND_RANK[kind],
       });
     });
@@ -3505,14 +3503,6 @@
     document.getElementById("segfix-hlstrip")?.classList.remove("show");
     hlSig = "";
   }
-  // The colour of the team a highlight belongs to (null when the feed doesn't say).
-  function highlightTeamColor(g) {
-    if (!g || !g.teamId) return null;
-    const j = pbp.summary;
-    const comp = j && j.header && j.header.competitions && j.header.competitions[0];
-    const c = ((comp && comp.competitors) || []).find((x) => x && x.team && String(x.team.id) === String(g.teamId));
-    return c ? readableTeamColor(c.team.color || c.team.alternateColor) : null;
-  }
   function renderHlStrip(force) {
     const el = document.getElementById("segfix-hlstrip");
     if (!el) return;
@@ -3525,16 +3515,14 @@
       const b = document.createElement("button");
       b.type = "button";
       b.className = "hl-chip" + (hl.shown.has(i) ? " seen" : "") + (hl.current === i && hl.active ? " on" : "");
-      // Card: team-colour bar, who, what and when, then a play / playing / watched mark.
+      // Card: who, what and when, then a play / playing / watched mark.
       const kind = String(g.kind || "GOAL");
       const kindTxt = kind.charAt(0) + kind.slice(1).toLowerCase();
-      const col = highlightTeamColor(g);
       const state = hl.current === i && hl.active ? "on" : hl.shown.has(i) ? "seen" : "";
       const mark = state === "on" ? '<span class="hl-eq"><i></i><i></i><i></i></span>'
         : state === "seen" ? '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>'
         : '<svg viewBox="0 0 24 24"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>';
-      b.innerHTML = `<i class="hl-team"${col ? ` style="--hl-c:${col}"` : ""}></i>` +
-        `<span class="hl-tx"><b>${escHtml(g.scorer || g.txt || "Highlight")}</b>` +
+      b.innerHTML = `<span class="hl-tx"><b>${escHtml(g.scorer || g.txt || "Highlight")}</b>` +
         `<span class="hl-meta">${escHtml(kindTxt)} · ${escHtml(playPeriodTxt(g))}</span></span>` +
         `<span class="hl-mark">${mark}</span>`;
       b.setAttribute("aria-label", `${kindTxt}, ${g.scorer || g.txt || "highlight"}, ${playPeriodTxt(g)}` + (state === "on" ? ", playing" : state === "seen" ? ", watched" : ""));
