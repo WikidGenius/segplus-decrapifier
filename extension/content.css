@@ -1993,7 +1993,12 @@ html #segfix-settings .st-panel, html #segfix-settings .st-sub, html .segfix-mod
   overflow: hidden;
 }
 html #segfix-settings .st-panel, html #segfix-settings .st-sub, html .segfix-mode .mode-menu { border-radius: 22px; padding: 6px; }
-html #segfix-toast { border-radius: 999px; font: 600 15px/20px var(--ap-font); letter-spacing: 0; padding: 10px 18px; }
+/* Centre bubbles. A message is a slim capsule; an action (play, pause, back
+   and forward 10, mute, live) is a round disc with a large symbol. */
+html #segfix-toast { border-radius: 999px; font: 600 15px/20px var(--ap-font); letter-spacing: 0; height: 44px; min-width: 0; padding: 0 20px; gap: 8px; white-space: nowrap; box-sizing: border-box; }
+html #segfix-toast:has(svg) { height: 80px; min-width: 80px; padding: 0 20px; font: 600 22px/26px var(--ap-font); font-variant-numeric: tabular-nums; gap: 6px; }
+html #segfix-toast svg { width: 32px; height: 32px; }
+html #segfix-toast .live-dot { width: 9px; height: 9px; }
 html #segfix-chooser .ch-top { background: none; }
 
 /* ---- Headers: sentence case, secondary label ---------------------------- */
@@ -2253,8 +2258,25 @@ html:not(:has(#segfix-hlstrip.show)) #segfix-breakstats { max-height: calc(100% 
 
 /* Quiet commercials: the break's picture goes soft and dim (content.js also
    drops the sound), then eases back when the game returns. */
-html #primaryViewer video { transition: filter 0.8s ease; }
+html #primaryViewer video { transition: filter 0.8s ease, opacity 0.26s ease; }
+/* A jump made by the extension fades through black (content.js: softJump). */
+html.segfix-dip #primaryViewer video { opacity: 0; }
 html.segfix-quiet #primaryViewer video { filter: blur(22px) brightness(0.55) saturate(0.8); }
+
+/* "Replay" badge: top centre of the picture while the extension is showing
+   an earlier moment on its own (highlights during a break, Catch up). */
+html #segfix-replay {
+  position: absolute; top: var(--ap-edge); left: 50%; z-index: 10002;
+  display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 18px 0 14px; box-sizing: border-box;
+  border-radius: 999px; color: #ffffff; white-space: nowrap; font: 400 15px/20px var(--ap-font);
+  background: var(--ap-surface); box-shadow: inset 0 0 0 0.5px var(--ap-line), 0 8px 24px rgba(0, 0, 0, 0.28);
+  opacity: 0; pointer-events: none; transform: translate(-50%, -8px);
+  transition: opacity 0.25s var(--sf-ease), transform 0.3s var(--sf-ease);
+}
+html #segfix-replay.show { opacity: 1; transform: translate(-50%, 0); }
+html #segfix-replay svg { width: 18px; height: 18px; display: block; color: var(--ap-accent-text); }
+html #segfix-replay b { font-weight: 600; color: var(--ap-accent-text); }
+html #segfix-replay span { color: var(--ap-label2); font-variant-numeric: tabular-nums; }
 
 /* ---- Placement: one margin, one floor ----------------------------------- */
 /* Everything hangs off the same 24px edge and sits on the same line above the
@@ -2320,7 +2342,7 @@ html #segfix-games { position: absolute; top: calc(var(--ap-edge) + 56px); right
   /* Clear glass with the dimming built in: brightness() darkens the video
      behind the panel so white text stays readable over white ice. */
   html #segfix-breakstats, html #segfix-games, html #segfix-hlstrip .hl-chip:not(.on), html #segfix-hlstrip .hl-head, html #segfix-chooser .ch-card,
-  html #segfix-settings .st-panel, html #segfix-settings .st-sub, html .segfix-mode .mode-menu, html #segfix-toast, html #segfix-tools::before, html .segfix-skipbtn.ht, html .segfix-skipbtn.main.muted {
+  html #segfix-settings .st-panel, html #segfix-settings .st-sub, html .segfix-mode .mode-menu, html #segfix-toast, html #segfix-replay, html #segfix-tools::before, html .segfix-skipbtn.ht, html .segfix-skipbtn.main.muted {
     background:
       linear-gradient(145deg, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0.03) 26%, rgba(255, 255, 255, 0) 60%, rgba(255, 255, 255, 0.06) 100%),
       rgba(8, 12, 18, 0.30);
@@ -2350,7 +2372,7 @@ html #segfix-games { position: absolute; top: calc(var(--ap-edge) + 56px); right
 /* ---- Accessibility settings (these come last so they win) ---------------- */
 @media (prefers-reduced-transparency: reduce) {
   html #segfix-breakstats, html #segfix-games, html #segfix-hlstrip .hl-chip:not(.on), html #segfix-hlstrip .hl-head, html #segfix-chooser .ch-card,
-  html #segfix-settings .st-panel, html #segfix-settings .st-sub, html .segfix-mode .mode-menu, html #segfix-toast, html #segfix-tools::before, html .segfix-skipbtn.ht {
+  html #segfix-settings .st-panel, html #segfix-settings .st-sub, html .segfix-mode .mode-menu, html #segfix-toast, html #segfix-replay, html #segfix-tools::before, html .segfix-skipbtn.ht {
     background: #1c1c1e; -webkit-backdrop-filter: none; backdrop-filter: none;
   }
   html .segfix-skipbtn.main:not(.muted), html #segfix-skipbox.halftime .segfix-skipbtn.ht, html #segfix-catchupbtn.on { background: var(--ap-accent); -webkit-backdrop-filter: none; backdrop-filter: none; }
@@ -2359,7 +2381,7 @@ html #segfix-games { position: absolute; top: calc(var(--ap-edge) + 56px); right
 @media (prefers-contrast: more) {
   html { --ap-label2: #ffffff; --ap-label3: rgba(255, 255, 255, 0.85); --ap-line: rgba(255, 255, 255, 0.6); --ap-fill: rgba(255, 255, 255, 0.24); }
   html #segfix-breakstats, html #segfix-games, html #segfix-hlstrip .hl-chip:not(.on), html #segfix-hlstrip .hl-head, html #segfix-chooser .ch-card,
-  html #segfix-settings .st-panel, html #segfix-settings .st-sub, html .segfix-mode .mode-menu, html #segfix-toast, html #segfix-tools::before, html .segfix-skipbtn.ht {
+  html #segfix-settings .st-panel, html #segfix-settings .st-sub, html .segfix-mode .mode-menu, html #segfix-toast, html #segfix-replay, html #segfix-tools::before, html .segfix-skipbtn.ht {
     background: #000000; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: inset 0 0 0 1.5px #ffffff;
   }
 }

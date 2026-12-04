@@ -222,7 +222,7 @@
     if (b) { b.click(); toast('<span class="live-dot"></span>LIVE'); return true; }
     return false;
   }
-  function doStart(sp) { coveredJump(sp === "tip" ? "tip" : sp === "0" ? "start" : "live"); return true; }
+  function doStart(sp) { stopFiller(); stopReel(); coveredJump(sp === "tip" ? "tip" : sp === "0" ? "start" : "live"); return true; }
 
   // ---- Covered jumps: hide the video until it's playing at the right spot --
   function coverPlayer(label) {
@@ -1725,7 +1725,7 @@
     // Normal mode: never skip, cover or mute on our own. The Skip button
     // still pops up and the viewer decides.
     if (watchMode !== "auto") { liftEdgeCover(); guardPrev = null; return; }
-    if (guardBusy || !WATCH_RE.test(location.pathname) || chooserOpen()) { guardPrev = null; return; }
+    if (guardBusy || !WATCH_RE.test(location.pathname) || chooserOpen() || filler.active || reel.running) { guardPrev = null; return; }
     const p = bmPlayer();
     const v = document.querySelector("#primaryViewer video");
     const pos = epochNow();
@@ -1740,6 +1740,8 @@
     guardPrev = v && v.seeking ? guardPrev : pos;
     if (d.act === "none") { liftEdgeCover(); return; }
     if (d.act === "cover") {
+      // The highlights loop or blur-and-quiet handle this break instead.
+      if (filler.active || quietOn || (highlightOn && !spoilerShield && pbp.goals.length)) { liftEdgeCover(); return; }
       if (!edgeCovered) {
         edgeCovered = true;
         coverPlayer("Commercial break");
@@ -1785,6 +1787,7 @@
   }
   const halfName = () => (pbp.hockey ? "intermission" : "halftime");
   async function skipBreak() {
+    stopFiller();
     if (skipping) return;
     if (skipAdClips()) { toast("Skipping ad…"); return; }
     const now = epochNow();
@@ -1797,6 +1800,7 @@
     toast("No commercial right now");
   }
   async function skipHalftime() {
+    stopFiller();
     const ht = halftimeAt(epochNow());
     if (ht) return jumpTo(ht.end + 0.3, pbp.hockey ? "Next period ▶" : "Second half ▶");
     return skipBreak();
@@ -1949,7 +1953,7 @@
   //  WATCH MODES: Normal · Auto-skip   (remembered between games)
   // =========================================================================
   const MODE_KEY = "segfix-mode";
-  let watchMode = (() => { try { const m = localStorage.getItem(MODE_KEY); return m === "auto" ? "auto" : "normal"; } catch (e) { return "normal"; } })();
+  let watchMode = (() => { try { const m = localStorage.getItem(MODE_KEY); return m === "normal" ? "normal" : "auto"; } catch (e) { return "normal"; } })();
   function setMode(m) {
     watchMode = m;
     try { localStorage.setItem(MODE_KEY, m); } catch (e) {}
@@ -3786,6 +3790,21 @@
     const b = findLiveButton();
     if (b) b.click(); else { try { bmPlayer().timeShift(0); } catch (e) {} }
   }
+  // A jump the extension makes on its own fades through black instead of
+  // cutting: fade out, move, wait for the picture, fade back in. (There is
+  // one protected video stream, so two moments can't be on screen together
+  // for a true crossfade.)
+  async function softJump(move) {
+    root.classList.add("segfix-dip");
+    await sleep(260);
+    let ok = false;
+    try { ok = move() !== false; } catch (e) {}
+    const v = document.querySelector("#primaryViewer video");
+    for (let i = 0; i < 16; i++) { await sleep(150); if (i >= 2 && v && !v.seeking && v.readyState >= 3) break; }
+    root.classList.remove("segfix-dip");
+    return ok;
+  }
+  const softSeek = (e) => softJump(() => seekEpoch(e));
   function stopReel() {
     reel.running = false; reel.idx = null; reel.token++;
     updateCatchupButton(); renderHlStrip(true);
@@ -3802,17 +3821,19 @@
       if (reel.token !== my) return;
       const g = pbp.goals[i];
       const e = g ? goalEpoch(g) : null;
-      if (e == null || !seekEpoch(e - REEL_LEAD)) continue;
+      if (e == null || !(await softSeek(e - REEL_LEAD))) continue;
+      if (reel.token !== my) return;
       reel.idx = i; hl.shown.add(i); renderHlStrip(true);
       try { p.play(); } catch (err) {}
       await sleep(REEL_LEN * 1000);
     }
     if (reel.token !== my) return;
     reel.running = false; reel.idx = null;
-    if (live && thenLive) goLiveNow(); else if (back != null) seekEpoch(back);
     updateCatchupButton(); renderHlStrip(true);
+    if (live && thenLive) await softJump(goLiveNow); else if (back != null) await softSeek(back);
   }
   function catchUp() {
+    stopFiller();
     if (reel.running) { stopReel(); goLiveNow(); return; }       // second click: enough, take me live
     const all = spoilerShield ? [] : pbp.goals.map((g, i) => i);
     if (!all.length) { goLiveNow(); return; }
@@ -3918,24 +3939,17 @@
       b.setAttribute("aria-label", `${kindTxt}, ${g.scorer || g.txt || "highlight"}, ${playPeriodTxt(g)}` + (state === "on" ? ", playing" : state === "seen" ? ", watched" : ""));
       b.addEventListener("click", (ev) => {
         ev.preventDefault(); ev.stopPropagation();
-        // Tapping a chip plays it now; the reel still returns at the break's end.
-        if (reel.running) { stopReel(); }
-        if (!hl.active && !breakSpanNow().span) {
-          // Not in a break: play this one, then go back to where you were
-          // (or to live, if you were watching live).
-          let near = false;
-          try { const p = bmPlayer(); near = p.isLive() && p.getTimeShift() > -15; } catch (e) {}
-          playReel([i], near);
-          return;
-        }
-        if (!hl.active) {
-          const s = breakSpanNow().span;
-          if (s) { hl.spanStart = s.start; hlBreaksDone.add(Math.round(s.start)); }
-          if (!playHighlight(i, s ? s.end : null)) toast("Couldn't jump to that " + (g.kind === "GOAL" ? "goal" : "highlight"));
-        } else if (!playHighlight(i, hl.breakEnd)) {
-          toast("Couldn't jump to that " + (g.kind === "GOAL" ? "goal" : "highlight"));
-        }
+        // A highlight is a bookmark: tapping it goes to that moment of the
+        // game and stays there. (Live or Catch up brings you back.)
+        stopFiller(); stopReel();
+        const e = goalEpoch(g);
+        if (e == null) { toast("Couldn't jump to that " + (g.kind === "GOAL" ? "goal" : "highlight")); return; }
+        hl.shown.add(i);
         renderHlStrip(true);
+        softSeek(e - REEL_LEAD).then((ok) => {
+          if (!ok) toast("Couldn't jump to that " + (g.kind === "GOAL" ? "goal" : "highlight"));
+          else { try { bmPlayer().play(); } catch (err) {} }
+        });
       });
       row.appendChild(b);
     });
@@ -3960,7 +3974,7 @@
     }
   }
   function updateHlStrip(span) {
-    const show = highlightOn && !spoilerShield && pbp.goals.length > 0 && !!(span || hl.active || overlayPinned || reel.running);
+    const show = highlightOn && !spoilerShield && pbp.goals.length > 0 && !!(span || hl.active || overlayPinned || reel.running || filler.active);
     if (!show) { hideHlStrip(); return; }
     const el = getHlStrip();
     el.classList.add("show");
@@ -3973,9 +3987,9 @@
   // ---- Quiet commercials -------------------------------------------------------
   // For when a break can't be skipped (watching live) and nothing is replaying
   // in its place: the picture blurs and the sound drops to a quarter, then
-  // both come back when the game does. Off unless turned on in the gear menu.
+  // both come back when the game does. On by default (gear menu: Blur and quiet).
   const QUIET_KEY = "segfix-quiet";
-  let quietOn = boolSetting(QUIET_KEY, false);
+  let quietOn = boolSetting(QUIET_KEY, true);
   const quiet = { active: false, vol: null, set: null, fade: 0 };
   function playerVolume() { try { const v = bmPlayer().getVolume(); return isFinite(v) ? v : null; } catch (e) { return null; } }
   function fadeVolume(from, to) {
@@ -4012,24 +4026,122 @@
     confirmToast(on ? "Quiet commercials on" : "Quiet commercials off");
   }
 
+  // ---- Highlights in place of a break -----------------------------------------
+  // When a commercial break is on and it can't or won't be skipped, the
+  // highlights so far play in a loop in its place, with a "Replay" badge so it
+  // is never mistaken for live play, and the game comes back the moment the
+  // break ends. That is: always with Skipping set to "Skip button", and with
+  // "Automatic" only at the live edge, where there is nothing to skip to.
+  const filler = { active: false, token: 0, key: null, doneKey: null, brk: null, live: false, startedAt: 0, wallEnd: null };
+  function currentAdBreak(now) {
+    if (now == null) return null;
+    const ex = exactBreaks().find((b) => now >= b.start - 0.5 && (b.end == null || now < b.end));
+    const all = allBreaks();
+    if (all.halves.some((b) => now >= b.start - 0.5 && now < b.end)) return null;     // intermissions are left alone
+    return ex || all.ads.find((b) => now >= b.start - 0.5 && now < b.end) || null;
+  }
+  function stopFiller() {
+    if (!filler.active) return;
+    filler.active = false; filler.token++; filler.doneKey = filler.key;
+    reel.idx = null;
+    renderHlStrip(true);
+  }
+  async function fillerLoop(list, my) {
+    const p = bmPlayer();
+    let k = 0, misses = 0;
+    while (filler.active && filler.token === my) {
+      const i = list[k % list.length]; k++;
+      const g = pbp.goals[i];
+      const e = g ? goalEpoch(g) : null;
+      if (e == null || !(await softSeek(e - REEL_LEAD))) { if (++misses > list.length * 2) break; await sleep(300); continue; }
+      if (!filler.active || filler.token !== my) return;
+      misses = 0;
+      reel.idx = i; hl.shown.add(i); renderHlStrip(true);
+      try { p.play(); } catch (err) {}
+      for (let s = 0; s < REEL_LEN * 2 && filler.active && filler.token === my; s++) await sleep(500);
+    }
+  }
+  function fillerTick(now) {
+    const p = bmPlayer();
+    if (!p) return;
+    let live = false, edge = null, paused = false;
+    try { live = p.isLive(); if (live) edge = p.getCurrentTime() - p.getTimeShift(); paused = p.isPaused(); } catch (e) {}
+    if (filler.active) {
+      let over = Date.now() - filler.startedAt > 20 * 60000;
+      if (filler.live) {
+        if (edge != null) {
+          // The break as the markers know it now (its end may have arrived since we started).
+          const b = exactBreaks().find((x) => Math.abs(x.start - filler.brk.start) < 3);
+          const end = b ? b.end : filler.brk.end;
+          if (end != null ? edge >= end - 1 : !b) over = true;
+        }
+      } else if (filler.wallEnd != null && Date.now() >= filler.wallEnd) over = true;
+      if (over) {
+        const wasLive = filler.live, end = filler.brk.end;
+        stopFiller();
+        if (wasLive) softJump(goLiveNow); else if (end != null) softSeek(end + 0.3);
+      }
+      return;
+    }
+    if (!highlightOn || spoilerShield || !pbp.goals.length || paused || reel.running || skipping || chooserOpen()) return;
+    if (document.getElementById("segfix-cover")) return;
+    const b = currentAdBreak(now);
+    if (!b) return;
+    const key = Math.round(b.start);
+    if (filler.doneKey === key) return;                         // already played (or stopped by hand) in this break
+    const atEdge = live && edge != null && (b.end == null || b.end >= edge - 1.5);
+    if (watchMode === "auto" && !atEdge) return;                // Automatic skips it instead
+    if (!live && b.end == null) return;
+    // Goals from before this break, newest first.
+    const list = pbp.goals.map((g, i) => ({ i, e: goalEpoch(g) })).filter((x) => x.e != null && x.e < b.start - 5)
+      .sort((x, y) => y.e - x.e).map((x) => x.i);
+    if (!list.length) return;
+    filler.active = true; filler.key = key; filler.brk = { start: b.start, end: b.end }; filler.live = live;
+    filler.startedAt = Date.now();
+    filler.wallEnd = !live && b.end != null ? Date.now() + Math.max(0, b.end - now) * 1000 : null;
+    fillerLoop(list, ++filler.token);
+  }
+  // "Replay" badge: shown whenever the extension is the one showing an old
+  // moment (the break filler or Catch up), never for a jump made by hand.
+  function updateReplayBadge() {
+    const on = (filler.active || reel.running) && reel.idx != null && !!pbp.goals[reel.idx];
+    let el = document.getElementById("segfix-replay");
+    if (!on) { if (el) el.classList.remove("show"); return; }
+    const host = document.getElementById("videoPlayer") || document.getElementById("primaryViewer");
+    if (!host) return;
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "segfix-replay";
+      el.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 5a7 7 0 1 1-6.6 4.7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M5.2 4.6v5.2h5.2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><b>Replay</b><span></span>';
+    }
+    if (el.parentElement !== host) host.appendChild(el);
+    const g = pbp.goals[reel.idx];
+    const kind = String(g.kind || "GOAL");
+    const txt = (g.scorer || g.txt || "Highlight") + " · " + kind.charAt(0) + kind.slice(1).toLowerCase() + " · " + playPeriodTxt(g);
+    const sp = el.querySelector("span");
+    if (sp.textContent !== txt) sp.textContent = txt;
+    el.classList.add("show");
+  }
+
   // One 500ms tick for both break features (the skip UI's own cadence).
   setInterval(() => {
     if (!WATCH_RE.test(location.pathname) || !document.getElementById("primaryViewer")) {
       hideBreakStats(); hideHlStrip();
       hl.active = false;
-      quietEnd();
+      quietEnd(); stopFiller(); updateReplayBadge();
       return;
     }
     const { now, span } = breakSpanNow();
-    highlightTick(now, span);
+    fillerTick(now);
+    updateReplayBadge();
     const inAd = span ? true : inBreak();
-    updateBreakStats(!!span || hl.active || inAd || overlayPinned);
+    updateBreakStats(!!span || hl.active || inAd || overlayPinned || filler.active);
     // Quiet the break itself: commercials only, not intermissions, and not
     // while a highlight is playing in the break's place.
     const isHalf = now != null && allBreaks().halves.some((b) => now >= b.start - 0.5 && now < b.end);
     let paused = false;
     try { paused = bmPlayer().isPaused(); } catch (e) {}
-    if (quietOn && inAd && !isHalf && !hl.active && !reel.running && !paused) quietStart(); else quietEnd();
+    if (quietOn && inAd && !isHalf && !hl.active && !reel.running && !filler.active && !paused) quietStart(); else quietEnd();
     updateHlStrip(span);
   }, 500);
 
