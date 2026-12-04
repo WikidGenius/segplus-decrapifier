@@ -385,6 +385,42 @@
     return /Mammoth/i.test(t) && !/Jazz/i.test(t);
   }
 
+  // Is this card for a game still to come? Upcoming cards show a start time
+  // ("Sat, Dec 5, 7:30 PM MST"); recordings show only a date.
+  function cardIsUpcoming(btn) {
+    if (cardIsLive(btn)) return false;
+    const card = btn.closest(".schedule-tile-preview, .schedule-tile, tr, [class*='tile']") || btn.parentElement;
+    return /\b\d{1,2}:\d{2}\s?[AP]M\b/i.test((card && card.textContent) || "");
+  }
+  // From the toolbar menu: SEG+ opened with #segfix-live-mammoth / -jazz.
+  // Find that team's live game on the page and open it at live.
+  (async function openLiveFromMenu() {
+    const m = /^#segfix-live-(mammoth|jazz)$/.exec(location.hash);
+    if (!m) return;
+    try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {}
+    const team = m[1] === "mammoth" ? /Mammoth/i : /Jazz/i;
+    const leafLive = (el) => [...el.querySelectorAll("div, span, p")].some((t) => t.children.length === 0 && t.textContent.trim().toUpperCase() === "LIVE");
+    let opened = false;
+    for (let i = 0; i < 40; i++) {                          // up to 20s for the page to fill in
+      await sleep(500);
+      if (WATCH_RE.test(location.pathname)) return;         // already in the player
+      const btn = [...document.querySelectorAll("button")].find((b) =>
+        START_LABELS.test(b.textContent.trim()) && !b.closest(".segfix-starts") && cardIsLive(b) &&
+        team.test((b.closest(".schedule-tile-preview, .schedule-tile, tr, [class*='tile']") || b.parentElement).textContent || ""));
+      if (btn) {
+        try { sessionStorage.setItem(PENDING_KEY, JSON.stringify({ sp: "-1", t: Date.now(), hockey: m[1] === "mammoth" })); } catch (e) {}
+        btn.click();
+        return;
+      }
+      // No Watch button showing yet: open the live card so it appears.
+      if (!opened) {
+        const tile = [...document.querySelectorAll(".schedule-tile, [class*='tile']")].find((el) => team.test(el.textContent || "") && leafLive(el) && el.querySelectorAll("[class*='tile']").length < 3);
+        if (tile) { opened = true; tile.click(); }
+      }
+    }
+    toast("Couldn't find the live game here");
+  })();
+
   // Is this card for a game that's live right now? (it shows a LIVE badge)
   function cardIsLive(btn) {
     const card = btn.closest(".schedule-tile-preview, .schedule-tile, tr, [class*='tile']") || btn.parentElement;
@@ -442,6 +478,8 @@
       btn.dataset.segfix = "1";
       const holder = btn.parentElement;
       if (!holder || holder.querySelector(":scope > .segfix-starts") || holder.nextElementSibling?.classList.contains("segfix-starts")) continue; // already has buttons
+      // A game that hasn't started has nothing to start from: no buttons.
+      if (cardIsUpcoming(btn)) continue;
       const hockey = cardIsHockey(btn);
       const row = makeStartRow((sp) => {
         try { sessionStorage.setItem(PENDING_KEY, JSON.stringify({ sp, t: Date.now(), hockey })); } catch (e) {}
@@ -1571,9 +1609,12 @@
   // The DASH clock (Chrome, and the timeline taken from a DASH manifest)
   // runs 15.0s ahead of the HLS one. One game's measurement: if highlights
   // drift on another feed, this is the number to revisit.
-  const EVENT_DELAY_HLS = 8.7, DASH_AHEAD = 15.0;
+  const EVENT_DELAY_NBA = 1.8, EVENT_DELAY_HLS = 8.7, DASH_AHEAD = 15.0;
   function eventDelay() {
-    return safariMpd.mode === "hls" || usingNativeClock() ? EVENT_DELAY_HLS : EVENT_DELAY_HLS + DASH_AHEAD;
+    // Basketball: measured at a Jazz tip-off on a Safari recording (Dec 3 2026),
+    // the picture ran 1.8s behind ESPN's time, not hockey's 8.7s.
+    const base = pbp.hockey ? EVENT_DELAY_HLS : EVENT_DELAY_NBA;
+    return safariMpd.mode === "hls" || usingNativeClock() ? base : base + DASH_AHEAD;
   }
   function gameStartEpoch() {
     if (pbp.tipReal == null) return null;
@@ -2442,6 +2483,7 @@
   const CHAT_MIN = { w: 300, h: 260 };
   const chat = { open: false, x: null, y: null, w: 360, h: 520 };
   try { Object.assign(chat, JSON.parse(localStorage.getItem(CHAT_KEY) || "{}")); } catch (e) {}
+  chat.open = false;             // chat always starts closed; its place and size are still remembered
   const saveChat = () => { try { localStorage.setItem(CHAT_KEY, JSON.stringify(chat)); } catch (e) {} };
   // SEG+'s chat column. Tagged once found, because in fullscreen it can be
   // carried into the fullscreen view (and then it's no longer under #topSplit).
@@ -3970,7 +4012,10 @@
   // either goes live or returns to where the viewer was. Used by Catch up
   // (every highlight, then live) and by tapping a highlight outside a break.
   const reel = { running: false, idx: null, token: 0 };
-  const REEL_LEAD = 10, REEL_LEN = 22;
+  // Clip length. A hockey goal needs the build-up and the replay; a dunk or an
+  // and-1 is over in a few seconds, so basketball clips are much shorter.
+  const reelLead = () => (pbp.hockey ? 10 : 7);
+  const reelLen = () => (pbp.hockey ? 22 : 13);
   function goLiveNow() {
     const b = findLiveButton();
     if (b) b.click(); else { try { bmPlayer().timeShift(0); } catch (e) {} }
@@ -4017,11 +4062,11 @@
       if (reel.token !== my) return;
       const g = pbp.goals[i];
       const e = g ? goalEpoch(g) : null;
-      if (e == null || !(await softSeek(e - REEL_LEAD))) continue;
+      if (e == null || !(await softSeek(e - reelLead()))) continue;
       if (reel.token !== my) return;
       reel.idx = i; hl.shown.add(i); renderHlStrip(true);
       try { p.play(); } catch (err) {}
-      await sleep(REEL_LEN * 1000);
+      await sleep(reelLen() * 1000);
     }
     if (reel.token !== my) return;
     reel.running = false; reel.idx = null;
@@ -4142,7 +4187,7 @@
         if (e == null) { toast("Couldn't jump to that " + (g.kind === "GOAL" ? "goal" : "highlight")); return; }
         hl.shown.add(i);
         renderHlStrip(true);
-        softSeek(e - REEL_LEAD).then((ok) => {
+        softSeek(e - reelLead()).then((ok) => {
           if (!ok) toast("Couldn't jump to that " + (g.kind === "GOAL" ? "goal" : "highlight"));
           else { try { bmPlayer().play(); } catch (err) {} }
         });
@@ -4249,12 +4294,12 @@
       const i = list[k % list.length]; k++;
       const g = pbp.goals[i];
       const e = g ? goalEpoch(g) : null;
-      if (e == null || !(await softSeek(e - REEL_LEAD))) { if (++misses > list.length * 2) break; await sleep(300); continue; }
+      if (e == null || !(await softSeek(e - reelLead()))) { if (++misses > list.length * 2) break; await sleep(300); continue; }
       if (!filler.active || filler.token !== my) return;
       misses = 0;
       reel.idx = i; hl.shown.add(i); renderHlStrip(true);
       try { p.play(); } catch (err) {}
-      for (let s = 0; s < REEL_LEN * 2 && filler.active && filler.token === my; s++) await sleep(500);
+      for (let s = 0; s < reelLen() * 2 && filler.active && filler.token === my; s++) await sleep(500);
     }
   }
   function fillerTick(now) {

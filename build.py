@@ -91,6 +91,11 @@ def manifest(target: str) -> dict:
             {"matches": MATCHES, "js": ["extras.js"], "run_at": "document_idle", "world": "MAIN"},
         ],
     }
+    # Toolbar button: a small menu (what's on, straight into a live game, open SEG+).
+    m["icons"] = {"48": "icon-48.png", "96": "icon-96.png", "128": "icon-128.png", "256": "icon-256.png"}
+    m["action"] = {"default_title": "SEG+ Decrapifier", "default_popup": "popup.html"}
+    # Safari tints its toolbar icon itself, so it gets a plain one-colour shape.
+    m["action"]["default_icon"] = "toolbar-icon.svg" if safari else {"48": "icon-48.png", "96": "icon-96.png"}
     if safari:
         # Fallback for Safari versions that ignore "world": "MAIN" in the
         # manifest: main-loader.js adds extras.js to the page as a script tag
@@ -112,7 +117,8 @@ def build(target: str) -> pathlib.Path:
     out.mkdir(parents=True)
     (out / "style.css").write_text(make_important((SRC / "content.css").read_text()))
     head = "window.__segfixQuiet = true;\n"
-    files = ["slate-bg.js", "slate-relay.js"]
+    files = ["slate-bg.js", "slate-relay.js", "popup.html", "popup.js", "toolbar-icon.svg",
+             "icon-48.png", "icon-96.png", "icon-128.png", "icon-256.png"]
     if target == "safari":
         # Tells main-loader.js that extras.js is already running in the page.
         head += 'document.documentElement.setAttribute("data-segfix-main", "1");\n'
