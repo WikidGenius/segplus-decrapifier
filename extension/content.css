@@ -2774,3 +2774,6 @@ html #segfix-breakstats.compact.with-bug .bs-score-line:not(.bs-mini) {
 }
 html #segfix-breakstats.compact.with-bug .bs-score-line:not(.bs-mini) .bs-at { margin: 0 6px; }
 html #segfix-breakstats.compact.with-bug .bs-score-line b { padding: 0 3px; }
+
+/* Catch Up / Turbo running: no skip button. */
+html.segfix-reel-on #segfix-skipbox { display: none; }
