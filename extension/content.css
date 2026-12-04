@@ -2166,8 +2166,12 @@ html #segfix-settings .st-row, html #segfix-settings .st-opt, html .segfix-mode 
   min-height: 44px; box-sizing: border-box; border-radius: 14px; font: 400 15px/20px var(--ap-font); color: var(--ap-label); letter-spacing: 0;
 }
 html #segfix-settings .st-row, html #segfix-settings .st-opt { padding: 0 12px 0 10px; }
-html #segfix-settings .st-panel { width: 250px; }
-html #segfix-settings .st-name { font-weight: 400; }
+html #segfix-settings .st-panel { width: 300px; }
+/* Group titles inside the menu. */
+html #segfix-settings .st-group { padding: 10px 12px 4px 10px; font: 600 13px/16px var(--ap-font); color: var(--ap-label2); letter-spacing: 0; }
+html #segfix-settings .st-group:not(:first-child) { margin-top: 6px; padding-top: 12px; box-shadow: inset 0 0.5px 0 var(--ap-line); }
+html #segfix-settings .st-name { font-weight: 400; white-space: nowrap; }
+html #segfix-settings .st-val { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: right; }
 html #segfix-settings .st-val { color: var(--ap-label2); font-weight: 400; }
 html #segfix-settings .st-arrow { color: var(--ap-label3); }
 html #segfix-settings .st-row.open, html .segfix-mode .mode-opt.active { background: var(--ap-fill); }
