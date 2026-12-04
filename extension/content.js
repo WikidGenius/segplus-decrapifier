@@ -299,7 +299,13 @@
     try { if (p.isMuted()) p.unmute(); if (p.getVolume() < 5) p.setVolume(60); } catch (e) {}
     try { p.pause(); } catch (e) {}
     if (action === "tip") for (let i = 0; i < 30 && gameStartEpoch() == null; i++) await sleep(400); // up to 12s for play-by-play
-    const ok = action === "tip" ? goTipOff() : action === "start" ? goFromStart() : action === "live" ? goLive() : true;
+    let tipMissed = false;
+    if (action === "tip") {
+      const tip = gameStartEpoch();
+      if (!(tip != null && seekEpoch(tip - TIP_LEAD))) { tipMissed = true; action = isLiveNow() ? "live" : "start"; }
+    }
+    const ok = action === "tip" ? true : action === "start" ? goFromStart() : action === "live" ? goLive() : true;
+    if (tipMissed) toast((sportIsHockey() ? "Puck drop" : "Tip-off") + " time isn't known yet. Went " + (action === "live" ? "live" : "to the start") + " instead.");
     const target = targetFor(action);
     const v = document.querySelector("#primaryViewer video");
     for (let i = 0; i < 60; i++) {           // up to ~12s
@@ -470,6 +476,11 @@
     if (!WATCH_RE.test(location.pathname)) return;
     const pip = document.querySelector(".nav-pip-selector");
     if (!pip) return;
+    // These buttons are retired: the gear menu's "Go to" row does the same
+    // from inside the player.
+    pip.parentElement.querySelector(".segfix-starts")?.remove();
+    return;
+    // eslint-disable-next-line no-unreachable
     let row = pip.parentElement.querySelector(".segfix-starts");
     if (!row) {
       row = makeStartRow((sp) => {
@@ -558,6 +569,7 @@
     const hex = color.slice(1);
     const lum = (0.2126 * parseInt(hex.slice(0, 2), 16) + 0.7152 * parseInt(hex.slice(2, 4), 16) + 0.0722 * parseInt(hex.slice(4, 6), 16)) / 255;
     if (!(lum > 0.06)) color = "#5b6475";
+    try { const tc = teamColor(j.team); if (tc) color = tc; } catch (e) {}
     const out = {
       abbr: j.team.abbreviation,
       name: j.team.name || j.team.abbreviation,
@@ -576,7 +588,7 @@
     if (!WATCH_RE.test(location.pathname) || !host) return;
     const slug = gameSlug() || (playerProps().title ? "title:" + playerProps().title : null);
     if (!slug) return;
-    const existing = host.querySelector(":scope > .segfix-matchup");
+    const existing = document.querySelector(".segfix-matchup");
     if (existing && existing.dataset.slug === slug) return;
     if (recordsFor === slug) return; // fetch already in flight
     existing?.remove();
@@ -594,7 +606,8 @@
       const team = (t, side) =>
         `<div class="sb-team ${side}" style="--tc:${esc(t.color)}">` +
           `<span class="sb-logo">${t.logo ? `<img src="${esc(t.logo.replace("/500/", "/500-dark/"))}" data-fallback="${esc(t.logo)}" alt="">` : ""}</span>` +
-          `<span class="sb-name"><b>${esc(t.name)}</b></span>` +
+          `<span class="sb-name"><b>${esc(t.name)}</b><i class="sb-stat"></i></span>` +
+          `<span class="sb-pts"></span>` +
         `</div>`;
       const el = document.createElement("div");
       el.className = "segfix-matchup";
@@ -612,8 +625,9 @@
       });
       const target = document.querySelector("#primaryViewer > div:has(.nav-pip-selector)");
       if (target && (gameSlug() || ("title:" + playerProps().title)) === slug) {
-        target.querySelector(":scope > .segfix-matchup")?.remove();
+        document.querySelectorAll(".segfix-matchup").forEach((x) => x.remove());
         target.appendChild(el);
+        placeScoreBar();
       }
     } catch (e) {
       // Records are a nice-to-have; fail quietly.
@@ -621,6 +635,53 @@
       recordsFor = null;
     }
   }
+
+  // The bar above the video is a score bar: score and period in the middle,
+  // two stats beside each team. It follows the moment on screen (see
+  // gameStateAt), and stays blank under the spoiler shield.
+  // Where the bar sits: above the video (in the page header), on the video
+  // (top centre, shown with the player controls), or off.
+  const SCOREBAR_KEY = "segfix-scorebar";
+  let scoreBarAt = "above";
+  try { const v = localStorage.getItem(SCOREBAR_KEY); if (v === "over" || v === "off") scoreBarAt = v; } catch (e) {}
+  function setScoreBar(v) {
+    scoreBarAt = v;
+    try { localStorage.setItem(SCOREBAR_KEY, v); } catch (e) {}
+    placeScoreBar();
+  }
+  function placeScoreBar() {
+    const el = document.querySelector(".segfix-matchup");
+    if (!el) return;
+    const head = document.querySelector("#primaryViewer > div:has(.nav-pip-selector)");
+    const vid = document.getElementById("videoPlayer");
+    const over = scoreBarAt === "over" && !!vid;
+    const want = over ? vid : head;
+    if (want && el.parentElement !== want) want.appendChild(el);
+    el.classList.toggle("over", over);
+    el.classList.toggle("off", scoreBarAt === "off");
+    if (over) el.classList.toggle("show", !!document.querySelector("#segfix-tools.show"));
+  }
+  function updateScoreBar() {
+    placeScoreBar();
+    const el = document.querySelector(".segfix-matchup");
+    if (!el) return;
+    const set = (sel, v) => { const n = el.querySelector(sel); if (n && n.textContent !== v) n.textContent = v; };
+    let sl = null, rows = [];
+    if (!spoilerShield) { try { sl = summaryScoreLine(); rows = summaryStatRows(); } catch (e) {} }
+    const has = !!sl && sl.awayScore !== "" && sl.awayScore != null;
+    set(".sb-team.away .sb-pts", has ? String(sl.awayScore) : "");
+    set(".sb-team.home .sb-pts", has ? String(sl.homeScore) : "");
+    set(".sb-vs", has && sl.detail ? sl.detail : "AT");
+    const pick = (label) => rows.find((r) => r.label === label);
+    const two = pbp.hockey ? [pick("Shots"), pick("Faceoff %")] : [pick("Field goal %"), pick("Rebounds")];
+    const short = { "Shots": "shots", "Faceoff %": "faceoffs", "Field goal %": "FG", "Rebounds": "reb" };
+    const line = (k) => two.filter(Boolean).map((r) => r[k] + " " + short[r.label]).join(" · ");
+    set(".sb-team.away .sb-stat", has ? line("a") : "");
+    set(".sb-team.home .sb-stat", has ? line("b") : "");
+    el.classList.toggle("has-score", has);
+  }
+  setInterval(() => { if (WATCH_RE.test(location.pathname)) updateScoreBar(); }, 1000);
+  setInterval(() => { if (scoreBarAt === "over") placeScoreBar(); }, 250);
 
   // ---- Skip the commercial break ----------------------------------------
   // SEG+ splices commercials into the stream and knows each break's start/end.
@@ -840,8 +901,25 @@
     if (r.isStatic && tl.recId) loadOriginBreaks(tl.recId);
   }
   // Player position <-> stream clock, segment by segment.
+  // Safari plays recordings with its own engine, which knows the wall-clock
+  // time of the first frame (from the playlist's date tags). When no manifest
+  // timeline is known for a recording, that is the clock to use.
+  function nativeEpoch0() {
+    try {
+      const v = document.querySelector("#primaryViewer video");
+      const d = v && typeof v.getStartDate === "function" ? v.getStartDate() : null;
+      const ms = d ? d.getTime() : NaN;
+      return isFinite(ms) && ms > 1e12 ? ms / 1000 : null;
+    } catch (e) { return null; }
+  }
+  const hasTimeline = () => tl.segs.some((s) => !s.ad && s.epoch != null && s.id !== "hls");
+  function usingNativeClock() {
+    try { const p = bmPlayer(); if (!p || p.isLive()) return false; } catch (e) { return false; }
+    return !hasTimeline() && nativeEpoch0() != null;
+  }
   function epochFromPlayback(t, live) {
     if (live) return t;
+    if (usingNativeClock()) return nativeEpoch0() + t;
     let seg = null;
     for (const s of tl.segs) { if (s.rel <= t + 1e-6) seg = s; else break; }
     if (!seg || seg.ad || seg.epoch == null) return null;
@@ -849,6 +927,7 @@
   }
   function playbackFromEpoch(e, live) {
     if (live) return e;
+    if (usingNativeClock()) return e - nativeEpoch0();
     for (let i = 0; i < tl.segs.length; i++) {
       const s = tl.segs[i], n = tl.segs[i + 1];
       if (s.ad || s.epoch == null) continue;
@@ -1126,6 +1205,7 @@
         const f = audioFeeds();
         const pip = document.querySelector(".nav-pip-selector");
         return {
+          startDate: nativeEpoch0(), nativeClock: usingNativeClock(),
           videoSrc: v ? String(v.currentSrc || v.src || "").slice(0, 500) : null,
           mpdProbe: { mode: safariMpd.mode, hlsBreaks: safariMpd.hlsBreaks, lastPdt: safariMpd.lastPdt, url: safariMpd.url.split("?")[0].slice(-90), fails: safariMpd.fails, log: safariMpd.log.slice(-6) },
           segs: tl.segs.length, liveBreaks: tl.liveBreaks.slice(-4),
@@ -1215,6 +1295,7 @@
     if (!p) return null;
     try {
       const live = p.isLive();
+      if (!live && usingNativeClock()) return epochFromPlayback(p.getCurrentTime(), false);
       if (!live && (!tl.isStatic || (lastMpdSeen && noQuery(lastMpdSeen) !== noQuery(tl.url)))) return null;   // recording's clock not known yet
       return epochFromPlayback(p.getCurrentTime(), live);
     } catch (e) { return null; }
@@ -1434,6 +1515,7 @@
       // The whole summary (box score for the break overlay) and the scoring
       // plays (goal markers + the break highlight reel), from the same fetch.
       pbp.summary = j;
+      pbp.raw = plays;
       pbp.goals = extractGoals(plays, m.hockey);
       pbp.periodBreaks = m.hockey ? {} : extractPeriodBreaks(plays);
       const first = plays.find((pl) => pl.wallclock && (m.hockey ? /face ?off/i.test(pl.type.text) : true));
@@ -1474,7 +1556,7 @@
   // drift on another feed, this is the number to revisit.
   const EVENT_DELAY_HLS = 8.7, DASH_AHEAD = 15.0;
   function eventDelay() {
-    return safariMpd.mode === "hls" ? EVENT_DELAY_HLS : EVENT_DELAY_HLS + DASH_AHEAD;
+    return safariMpd.mode === "hls" || usingNativeClock() ? EVENT_DELAY_HLS : EVENT_DELAY_HLS + DASH_AHEAD;
   }
   function gameStartEpoch() {
     if (pbp.tipReal == null) return null;
@@ -2562,6 +2644,8 @@
     if (f) rows.push({ g: G2, id: "a", name: feedsAreVideo(f) ? "Video feed" : "Audio", val: feedsAreVideo(f) ? f.current : audioName(f.current) });
     rows.push({ g: G2, id: "s", name: "Speed", val: speedName(speedNow()) });
     if (qualityChoices().length) rows.push({ g: G2, id: "q", name: "Quality", val: qualityNow() });   // none in Safari
+    rows.push({ g: G2, id: "sb", name: "Score bar", val: scoreBarAt === "over" ? "On video" : scoreBarAt === "off" ? "Off" : "Above video" });
+    rows.push({ g: G2, id: "go", name: "Go to", val: "" });
     rows.push({ g: G2, id: "sp", name: "Spoiler shield", val: spoilerShield ? "On" : "Off" });
     return rows;
   }
@@ -2577,6 +2661,12 @@
     if (id === "wm") return [{ v: "auto", t: "Automatic", on: watchMode === "auto" }, { v: "normal", t: "Skip button", on: watchMode !== "auto" }];
     if (id === "cu") return toggleChoices(catchupOn);
     if (id === "hr") return toggleChoices(highlightOn);
+    if (id === "sb") return [{ v: "above", t: "Above video", on: scoreBarAt === "above" }, { v: "over", t: "On video", on: scoreBarAt === "over" }, { v: "off", t: "Off", on: scoreBarAt === "off" }];
+    if (id === "go") {
+      const c = [{ v: "0", t: "The start", on: false }, { v: "tip", t: sportIsHockey() ? "Puck drop" : "Tip-off", on: false }];
+      if (isLiveNow()) c.push({ v: "-1", t: "Live", on: false });
+      return c;
+    }
     if (id === "qc") return toggleChoices(quietOn);
     if (id === "bs") return toggleChoices(breakStatsOn);
     if (id === "sp") return toggleChoices(spoilerShield);
@@ -2605,6 +2695,11 @@
       setCatchup(c.v === "on");
     } else if (id === "hr") {
       setHighlight(c.v === "on");
+    } else if (id === "sb") {
+      setScoreBar(c.v);
+    } else if (id === "go") {
+      closeSettings();
+      doStart(c.v);
     } else if (id === "qc") {
       setQuiet(c.v === "on");
     } else if (id === "bs") {
@@ -2626,7 +2721,7 @@
     const sub = w.querySelector(".st-sub");
     if (!setOpenRow) { sub.classList.remove("show"); sub.innerHTML = ""; return; }
     const choices = settingsChoices(setOpenRow);
-    const head = { q: "Quality", s: "Speed", a: feedsAreVideo(audioFeeds()) ? "Video feed" : "Audio", wm: "Skipping", qc: "Blur and quiet", cu: "Catch up", hr: "Play highlights", bs: "Show stats", sp: "Spoiler shield" }[setOpenRow];
+    const head = { q: "Quality", s: "Speed", a: feedsAreVideo(audioFeeds()) ? "Video feed" : "Audio", wm: "Skipping", go: "Go to", sb: "Score bar", qc: "Blur and quiet", cu: "Catch up", hr: "Play highlights", bs: "Show stats", sp: "Spoiler shield" }[setOpenRow];
     sub.innerHTML = `<div class="st-head">${head}</div>` + choices.map((c) => {
       const waiting = setOpenRow === "q" && setConfirm && setConfirm.v === c.v;
       return `<button type="button" class="st-opt${c.on ? " on" : ""}${waiting ? " confirm" : ""}" data-v="${c.v}"><span class="st-ck">✓</span><span>${c.t}</span>` +
@@ -3534,7 +3629,61 @@
     } catch (e) { otherPbp.lines = []; }
   }
   // Score + status of the game being watched, from the summary ensurePbp got.
+  // ---- The game as it stood at the moment on screen ---------------------------
+  // ESPN's box score is the present. When the picture is behind (a replay, or
+  // a live game paused or started from puck drop), showing it gives the result
+  // away. So the score, period and hockey team stats are counted from the
+  // play-by-play up to the moment being watched. (Counted this way, shots,
+  // hits, blocked shots and faceoff wins match ESPN's own totals exactly:
+  // checked on a live game, Dec 3 2026.)
+  function behindLive() {
+    try { const p = bmPlayer(); if (p && p.isLive()) return p.getTimeShift() < -45; } catch (e) {}
+    return true;                               // a recording is never the present
+  }
+  function gameSides() {
+    const j = pbp.summary;
+    const comp = j && j.header && j.header.competitions && j.header.competitions[0];
+    const cs = (comp && comp.competitors) || [];
+    const away = cs.find((c) => c.homeAway === "away") || cs[0], home = cs.find((c) => c.homeAway === "home") || cs[1];
+    if (!away || !home || !away.team || !home.team) return null;
+    const side = (c) => ({ id: String(c.team.id), abbr: c.team.abbreviation || c.team.displayName || "",
+      logo: (c.team.logos && c.team.logos[0] && c.team.logos[0].href) || c.team.logo || "" });
+    return { away: side(away), home: side(home) };
+  }
+  function gameStateAt(e) {
+    const plays = pbp.raw || [];
+    const sd = gameSides();
+    if (!sd || e == null || !plays.length) return null;
+    const d = eventDelay();
+    const st = { a: 0, h: 0, period: "", shots: [0, 0], fo: [0, 0], hits: [0, 0], blk: [0, 0], started: false };
+    for (const pl of plays) {
+      if (!pl || !pl.wallclock || Date.parse(pl.wallclock) / 1000 + d > e) continue;
+      st.started = true;
+      if (pl.awayScore != null) st.a = Math.max(st.a, +pl.awayScore || 0);
+      if (pl.homeScore != null) st.h = Math.max(st.h, +pl.homeScore || 0);
+      if (pl.period && pl.period.displayValue) st.period = pl.period.displayValue;
+      if (!pbp.hockey) continue;
+      const tid = pl.team && String(pl.team.id);
+      const k = tid === sd.away.id ? 0 : tid === sd.home.id ? 1 : -1;
+      const ty = (pl.type && pl.type.text) || "";
+      if (k < 0) continue;
+      if (ty === "Shot" || ty === "Goal") st.shots[k]++;
+      else if (ty === "Face Off") st.fo[k]++;
+      else if (ty === "Hit") st.hits[k]++;
+      else if (ty === "Blocked") st.blk[k]++;
+    }
+    return st;
+  }
   function summaryScoreLine() {
+    if (behindLive()) {
+      const sd = gameSides();
+      if (!sd) return null;
+      const st = gameStateAt(epochNow());
+      // Unknown moment: show the teams but no score, never the final one.
+      if (!st) return { away: sd.away.abbr, home: sd.home.abbr, awayScore: "", homeScore: "", detail: "" };
+      return { away: sd.away.abbr, home: sd.home.abbr, awayScore: st.a, homeScore: st.h,
+        detail: !st.started ? "Before the start" : st.period ? st.period + (pbp.hockey && /^\d/.test(st.period) ? " period" : "") : "" };
+    }
     const j = pbp.summary;
     const comp = j && j.header && j.header.competitions && j.header.competitions[0];
     if (!comp) return null;
@@ -3553,6 +3702,16 @@
   // names ESPN uses vary by sport (and a little by feed), so a wishlist is
   // tried first and whatever both teams share is the fallback.
   function summaryStatRows() {
+    if (behindLive()) {
+      const st = pbp.hockey ? gameStateAt(epochNow()) : null;
+      if (!st || !st.started) return [];
+      const fo = st.fo[0] + st.fo[1];
+      const rows = [{ label: "Shots", a: String(st.shots[0]), b: String(st.shots[1]) }];
+      if (fo > 0) rows.push({ label: "Faceoff %", a: Math.round((st.fo[0] / fo) * 100) + "%", b: Math.round((st.fo[1] / fo) * 100) + "%" });
+      rows.push({ label: "Hits", a: String(st.hits[0]), b: String(st.hits[1]) });
+      rows.push({ label: "Blocked shots", a: String(st.blk[0]), b: String(st.blk[1]) });
+      return rows;
+    }
     const j = pbp.summary;
     const teams = j && j.boxscore && j.boxscore.teams;
     if (!teams || teams.length < 2) return [];
@@ -3707,7 +3866,9 @@
     bsSig = sig;
     let html = "";
     if (sl) {
-      html += '<div class="bs-score-line">' +
+      const sdL = gameSides();
+      const logoTag = (s, cls) => (s && s.logo ? `<img class="bs-logo ${cls}" src="${escHtml(s.logo.replace("/500/", "/500-dark/"))}" data-fallback="${escHtml(s.logo)}" alt="">` : "");
+      html += '<div class="bs-score-line">' + (sdL ? logoTag(sdL.away, "a") + logoTag(sdL.home, "h") : "") +
         (spoilerShield
           ? `<span>${escHtml(sl.away)}</span><span class="bs-at">@</span><span>${escHtml(sl.home)}</span>`
           : `<span>${escHtml(sl.away)} <b class="bs-score">${escHtml(sl.awayScore ?? "")}</b></span><span class="bs-at">@</span><span><b class="bs-score">${escHtml(sl.homeScore ?? "")}</b> ${escHtml(sl.home)}</span>`) +
@@ -3740,6 +3901,10 @@
     el.style.setProperty("--bs-away", tc.awayBar || "transparent");
     el.style.setProperty("--bs-home", tc.homeBar || "transparent");
     el.querySelector(".bs-body").innerHTML = html;
+    // Team logos: dark-background version first, then the regular one, then none (the team colour stays).
+    el.querySelectorAll("img.bs-logo").forEach((img) => img.addEventListener("error", () => {
+      if (img.dataset.fallback && img.src !== img.dataset.fallback) img.src = img.dataset.fallback; else img.remove();
+    }));
   }
 
   // ---- 6) Break highlight reel ---------------------------------------------------
@@ -3800,10 +3965,21 @@
     let ok = false;
     try { ok = move() !== false; } catch (e) {}
     const v = document.querySelector("#primaryViewer video");
-    for (let i = 0; i < 16; i++) { await sleep(150); if (i >= 2 && v && !v.seeking && v.readyState >= 3) break; }
+    try { const p = bmPlayer(); if (p && reelWantsPlay()) p.play(); } catch (e) {}
+    // Fade back in only once new frames are really running: the clock has to
+    // move on from where the seek landed (a ready flag alone comes too early).
+    let at = null, moved = 0;
+    for (let i = 0; i < 40; i++) {
+      await sleep(100);
+      if (!v || v.seeking || v.readyState < 3) { at = null; moved = 0; continue; }
+      if (v.paused) { if (i >= 6) break; continue; }
+      if (at == null) { at = v.currentTime; continue; }
+      if (v.currentTime - at > 0.12 && ++moved >= 2) break;
+    }
     root.classList.remove("segfix-dip");
     return ok;
   }
+  const reelWantsPlay = () => reel.running || filler.active;
   const softSeek = (e) => softJump(() => seekEpoch(e));
   function stopReel() {
     reel.running = false; reel.idx = null; reel.token++;
