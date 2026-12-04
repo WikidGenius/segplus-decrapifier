@@ -2258,7 +2258,9 @@ html:not(:has(#segfix-hlstrip.show)) #segfix-breakstats { max-height: calc(100% 
 
 /* Quiet commercials: the break's picture goes soft and dim (content.js also
    drops the sound), then eases back when the game returns. */
-html #primaryViewer video { transition: filter 0.8s ease, opacity 0.26s ease; }
+/* Fade through black between positions: quick out, slower back in. */
+html #primaryViewer video { transition: filter 0.8s ease, opacity 0.7s ease-out; }
+html.segfix-dip #primaryViewer video { transition: filter 0.8s ease, opacity 0.26s ease-in; }
 /* A jump made by the extension fades through black (content.js: softJump). */
 html.segfix-dip #primaryViewer video { opacity: 0; }
 html.segfix-quiet #primaryViewer video { filter: blur(22px) brightness(0.55) saturate(0.8); }
@@ -2388,3 +2390,67 @@ html #segfix-games { position: absolute; top: calc(var(--ap-edge) + 56px); right
 @media (prefers-reduced-motion: reduce) {
   html [id^="segfix-"], html [id^="segfix-"] *, html .segfix-skipbtn, html .segfix-mode, html .segfix-mode * { transition: none; animation: none; }
 }
+
+/* ---- Score bar (above the video, or on it) --------------------------------
+   One slim capsule: logo, team and two stats on each side, score and period
+   in the middle. Team colour washes in from each end, as on the stats panel. */
+html .segfix-matchup {
+  clip-path: none; height: 48px; border-radius: 24px; overflow: hidden;
+  grid-template-columns: 1fr auto 1fr; min-width: 520px;
+  background: linear-gradient(90deg,
+    color-mix(in srgb, var(--away) 70%, #0b0d10) 0%,
+    color-mix(in srgb, var(--away) 30%, #0b0d10) 16%,
+    #0b0d10 38%, #0b0d10 62%,
+    color-mix(in srgb, var(--home) 30%, #0b0d10) 84%,
+    color-mix(in srgb, var(--home) 70%, #0b0d10) 100%);
+  box-shadow: inset 0 0 0 1px var(--ap-line), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+html .segfix-matchup::after { display: none; }
+html .segfix-matchup.off { display: none; }
+html .segfix-matchup .sb-team { gap: 10px; padding: 0 6px 0 10px; min-width: 0; }
+html .segfix-matchup .sb-team.home { padding: 0 10px 0 6px; }
+html .segfix-matchup .sb-logo { width: 36px; height: 36px; flex: none; }
+html .segfix-matchup .sb-logo::before { display: none; }
+html .segfix-matchup .sb-logo img { width: 34px; height: 34px; }
+html .segfix-matchup .sb-name { gap: 1px; min-width: 0; flex: 1; }
+html .segfix-matchup .sb-name b { font-size: 15px; line-height: 18px; white-space: nowrap; }
+html .segfix-matchup .sb-name i.sb-stat {
+  display: block; font: 400 11px/13px var(--ap-font); letter-spacing: 0; color: var(--ap-label2);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+html .segfix-matchup .sb-name i.sb-stat:empty { display: none; }
+html .segfix-matchup .sb-pts {
+  font: 600 26px/30px var(--ap-font); font-variant-numeric: tabular-nums; color: var(--ap-label);
+  min-width: 30px; text-align: center; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+html .segfix-matchup .sb-pts:empty { display: none; }
+html .segfix-matchup .sb-vs { padding: 0 8px; gap: 0; min-width: 64px; justify-content: center; text-align: center; white-space: nowrap; color: var(--ap-label2); }
+html .segfix-matchup .sb-vs::before, html .segfix-matchup .sb-vs::after { display: none; }
+html .segfix-matchup.has-score .sb-vs { letter-spacing: 0; font-weight: 500; font-size: 12px; }
+/* On the video: top centre, comes and goes with the player controls. */
+html .segfix-matchup.over {
+  top: var(--ap-edge); transform: translateX(-50%); z-index: 40; animation: none;
+  opacity: 0; pointer-events: none; transition: opacity 0.25s ease;
+  box-shadow: inset 0 0 0 1px var(--ap-line), inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+html .segfix-matchup.over.show { opacity: 1; }
+@media (max-width: 1100px) {
+  html .segfix-matchup.over { min-width: 0; grid-template-columns: auto auto auto; }
+  html .segfix-matchup.over .sb-name { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { html .segfix-matchup.over { transition: none; } }
+
+/* Stats panel score bug: oversized team logos under the dark gradient. */
+html #segfix-breakstats .bs-score-line { position: relative; overflow: hidden; isolation: isolate; }
+html #segfix-breakstats .bs-score-line img.bs-logo {
+  position: absolute; top: 50%; width: 112px; height: 112px; object-fit: contain; z-index: -1;
+  transform: translateY(-50%); opacity: 0.55; pointer-events: none;
+  -webkit-mask-image: linear-gradient(90deg, #000 30%, transparent 95%); mask-image: linear-gradient(90deg, #000 30%, transparent 95%);
+}
+html #segfix-breakstats .bs-score-line img.bs-logo.a { left: -26px; }
+html #segfix-breakstats .bs-score-line img.bs-logo.h {
+  right: -26px;
+  -webkit-mask-image: linear-gradient(270deg, #000 30%, transparent 95%); mask-image: linear-gradient(270deg, #000 30%, transparent 95%);
+}
+html #segfix-breakstats .bs-score-line.bs-mini img.bs-logo { display: none; }
+html.segfix-spoilers .segfix-matchup .sb-pts, html.segfix-spoilers .segfix-matchup .sb-stat { display: none; }
