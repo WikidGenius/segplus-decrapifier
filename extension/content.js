@@ -642,8 +642,10 @@
   // Where the bar sits: above the video (in the page header), on the video
   // (top centre, shown with the player controls), or off.
   const SCOREBAR_KEY = "segfix-scorebar";
-  let scoreBarAt = "above";
-  try { const v = localStorage.getItem(SCOREBAR_KEY); if (v === "over" || v === "off") scoreBarAt = v; } catch (e) {}
+  // Off unless asked for: the broadcast's own bug already has score, shots,
+  // period and clock. The on-video stats strip was cut for the same reason.
+  let scoreBarAt = "off";
+  try { const v = localStorage.getItem(SCOREBAR_KEY); if (v === "above") scoreBarAt = v; } catch (e) {}
   function setScoreBar(v) {
     scoreBarAt = v;
     try { localStorage.setItem(SCOREBAR_KEY, v); } catch (e) {}
@@ -2659,7 +2661,7 @@
     if (f) rows.push({ g: G2, id: "a", name: feedsAreVideo(f) ? "Video feed" : "Audio", val: feedsAreVideo(f) ? f.current : audioName(f.current) });
     rows.push({ g: G2, id: "s", name: "Speed", val: speedName(speedNow()) });
     if (qualityChoices().length) rows.push({ g: G2, id: "q", name: "Quality", val: qualityNow() });   // none in Safari
-    rows.push({ g: G2, id: "sb", name: "Score bar", val: scoreBarAt === "over" ? "Above + stats on video" : scoreBarAt === "off" ? "Off" : "Above video" });
+    rows.push({ g: G2, id: "sb", name: "Score bar", val: scoreBarAt === "above" ? "On" : "Off" });
     rows.push({ g: G2, id: "go", name: "Go to", val: "" });
     rows.push({ g: G2, id: "sp", name: "Spoiler shield", val: spoilerShield ? "On" : "Off" });
     return rows;
@@ -2676,7 +2678,7 @@
     if (id === "wm") return [{ v: "auto", t: "Automatic", on: watchMode === "auto" }, { v: "normal", t: "Skip button", on: watchMode !== "auto" }];
     if (id === "cu") return toggleChoices(catchupOn);
     if (id === "hr") return toggleChoices(highlightOn);
-    if (id === "sb") return [{ v: "above", t: "Above video", on: scoreBarAt === "above" }, { v: "over", t: "Above + stats on video", on: scoreBarAt === "over" }, { v: "off", t: "Off", on: scoreBarAt === "off" }];
+    if (id === "sb") return [{ v: "above", t: "On", on: scoreBarAt === "above" }, { v: "off", t: "Off", on: scoreBarAt === "off" }];
     if (id === "go") {
       const c = [{ v: "0", t: "The start", on: false }, { v: "tip", t: sportIsHockey() ? "Puck drop" : "Tip-off", on: false }];
       if (isLiveNow()) c.push({ v: "-1", t: "Live", on: false });
@@ -3509,6 +3511,7 @@
     return `${base} · ${ab(r.mine)} ${r.mine.score ?? ""} – ${ab(r.opp)} ${r.opp ? r.opp.score ?? "" : ""} · ${(st.type && st.type.shortDetail) || ""}`;
   }
   // The other Utah game as a small score bug (away team first), for the break panel.
+  const SHOW_OTHER_IN_PANEL = false;
   function otherGameBugHtml(r) {
     const st = r.ev.status || {};
     const type = (st.type && st.type.state) || "pre";
@@ -3900,7 +3903,9 @@
     } else {
       html += '<div class="bs-status">Stats are on their way…</div>';
     }
-    if (other) {
+    // The other Utah game (score and ticker) is cut from this panel: the games
+    // button already shows it, one tap away.
+    if (SHOW_OTHER_IN_PANEL && other) {
       html += '<div class="bs-other"><div class="bs-other-head">Also tonight · ' + other.league + "</div>";
       if (spoilerShield) {
         html += '<div class="bs-status">Scores hidden by the spoiler shield</div>';
