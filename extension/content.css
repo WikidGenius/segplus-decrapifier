@@ -2073,6 +2073,10 @@ html #segfix-hlstrip .hl-chip {
 html #segfix-hlstrip .hl-chip .hl-tx { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 html #segfix-hlstrip .hl-chip b { font: 600 15px/20px var(--ap-font); color: var(--ap-label); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 html #segfix-hlstrip .hl-chip .hl-meta { font: 400 13px/16px var(--ap-font); color: var(--ap-label2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* The kind of play (Goal, Fight, Dunk) carries the accent colour. */
+html #segfix-hlstrip .hl-chip .hl-kind { font: 600 13px/16px var(--ap-font); color: var(--ap-accent-hi); letter-spacing: 0; text-transform: none; margin: 0; }
+html #segfix-hlstrip .hl-chip.seen .hl-kind { color: var(--ap-label2); }
+html #segfix-hlstrip .hl-chip.on .hl-kind { color: var(--ap-on-accent); }
 html #segfix-hlstrip .hl-chip .hl-mark {
   width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
   background: var(--ap-fill); color: var(--ap-label);
@@ -2193,6 +2197,10 @@ html #segfix-hlstrip { left: var(--ap-edge); bottom: var(--ap-floor); transform:
 html #segfix-hlstrip.show { transform: none; }
 html #segfix-skipbox { right: var(--ap-edge); bottom: var(--ap-floor); }
 html #segfix-games { top: var(--ap-edge); right: var(--ap-edge); }
+/* The skip button shares its corner with the settings and watch-mode menus:
+   it steps aside while one of them is open. */
+html:has(#segfix-settings.open) #segfix-skipbox, html:has(.segfix-mode.in-bar.open) #segfix-skipbox { opacity: 0; pointer-events: none; transition: opacity 0.15s; }
+html:has(#segfix-settings.open) #segfix-skipbox *, html:has(.segfix-mode.in-bar.open) #segfix-skipbox * { pointer-events: none; }
 /* Short screens (a phone on its side): the stats panel gives way to the highlights. */
 @media (max-height: 520px) {
   html { --ap-edge: 16px; --ap-floor: 72px; }

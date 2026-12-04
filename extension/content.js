@@ -3523,7 +3523,7 @@
         : state === "seen" ? '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>'
         : '<svg viewBox="0 0 24 24"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>';
       b.innerHTML = `<span class="hl-tx"><b>${escHtml(g.scorer || g.txt || "Highlight")}</b>` +
-        `<span class="hl-meta">${escHtml(kindTxt)} · ${escHtml(playPeriodTxt(g))}</span></span>` +
+        `<span class="hl-meta"><span class="hl-kind">${escHtml(kindTxt)}</span> · ${escHtml(playPeriodTxt(g))}</span></span>` +
         `<span class="hl-mark">${mark}</span>`;
       b.setAttribute("aria-label", `${kindTxt}, ${g.scorer || g.txt || "highlight"}, ${playPeriodTxt(g)}` + (state === "on" ? ", playing" : state === "seen" ? ", watched" : ""));
       b.addEventListener("click", (ev) => {
