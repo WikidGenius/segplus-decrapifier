@@ -12,7 +12,7 @@ JS = (ROOT / "dist/safari/extras.js").read_text()
 CSS = (ROOT / "dist/safari/style.css").read_text()
 PAGE = ('<html><head><style>' + CSS + '</style></head><body><div id="primaryViewer"><div><div class="nav-pip-selector"></div></div>'
         '<div id="videoPlayer"><video></video><div class="player-controls"><div class="left-side"></div></div></div></div></body></html>')
-WANT = {"segfix-tools", "segfix-catchupbtn", "segfix-statsbtn", "segfix-hlbtn", "segfix-settings"}
+WANT = {"segfix-tools", "segfix-catchupbtn", "segfix-statsbtn", "segfix-ovmenu", "segfix-settings"}
 
 async def run(path, want):
     errs = []
