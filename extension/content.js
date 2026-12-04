@@ -4104,7 +4104,10 @@
   // width, stats only: the bug already has score, shots, period and clock).
   // Measured on a Mammoth broadcast: the bug spans about 5.5% to 26% of the
   // picture's width and ends about 19% down.
-  const BUG = { x: 0.055, w: 0.205, top: 0.036, h: 0.15, y: 0.195 };   // top raised so our bug also covers the SEG watermark above theirs
+  // Measured on the full frame in a photo of a Mammoth broadcast: SEG
+  // watermark top at 5.3% of the picture's height, their bug from 7.2% to
+  // 17.7%, and from 5.7% to 26.2% of its width.
+  const BUG = { x: 0.057, w: 0.205, top: 0.045, h: 0.14, y: 0.185 };
   function placeCompactStats(el) {
     const v = document.querySelector("#primaryViewer video"), host = el.parentElement;
     if (!v || !host) return;
