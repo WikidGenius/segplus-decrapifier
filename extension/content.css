@@ -2616,3 +2616,21 @@ html #segfix-hlstrip .hl-chip.has-logo.on img.hl-logo {
 
 /* Play type on a card that hasn't been played: white, the weight is enough. */
 html #segfix-hlstrip .hl-chip:not(.seen):not(.on) .hl-kind { color: var(--ap-label); }
+
+/* Highlight cards: no play or check mark. Tap the card. Only the card that
+   is playing carries a mark (the moving bars). */
+html #segfix-hlstrip .hl-chip:not(.on) .hl-mark { display: none; }
+html #segfix-hlstrip .hl-chip:not(.on), html #segfix-hlstrip .hl-chip.has-logo:not(.on) { grid-template-columns: 1fr; padding-right: 16px; min-width: 0; }
+
+/* Stats board, pinned during play: slim, under the broadcast's score bug. */
+html #segfix-breakstats#segfix-breakstats.compact {
+  left: var(--cx, 5.5%); top: var(--cy, 20%); bottom: auto; right: auto; width: var(--cw, 20.5%);
+  min-width: 0; max-width: none; max-height: none; box-sizing: border-box; padding: 4px 10px; border-radius: 10px;
+  opacity: 1; transform: none; pointer-events: none; overflow: hidden;
+}
+html #segfix-breakstats.compact .bs-head, html #segfix-breakstats.compact .bs-score-line, html #segfix-breakstats.compact .bs-status,
+html #segfix-breakstats.compact .bs-bars, html #segfix-breakstats.compact .bs-other, html #segfix-breakstats.compact .bs-srow[data-k="Shots"] { display: none; }
+html #segfix-breakstats.compact .bs-body, html #segfix-breakstats.compact .bs-stats { margin: 0; padding: 0; border: 0; gap: 0; }
+html #segfix-breakstats.compact .bs-srow { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; margin: 0; padding: 0; font: 600 12px/17px var(--ap-font); }
+html #segfix-breakstats.compact .bs-srow .bs-sl { font: 400 11px/17px var(--ap-font); color: var(--ap-label2); padding: 0 6px; white-space: nowrap; }
+html #segfix-breakstats.compact .bs-srow .bs-sb { text-align: right; }
