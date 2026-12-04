@@ -2505,3 +2505,61 @@ html #segfix-breakstats .bs-score-line:not(.bs-mini) { font-size: 24px; line-hei
 html #segfix-breakstats .bs-score-line > span { white-space: nowrap; }
 html #segfix-breakstats .bs-score-line:not(.bs-mini) .bs-at { margin: 0 8px; }
 html #segfix-breakstats .bs-score-line b { padding: 0 4px; }
+
+/* ---- Start chooser, redone -------------------------------------------------
+   Header is the team-colour score bug (logos under the dark gradient); below
+   it one grouped list, as in an iOS sheet: Start of Broadcast, Start of Game
+   (with a Catch Up switch), Join Live. */
+html #segfix-chooser .ch-card { width: min(520px, calc(100% - 48px)); padding: 0 0 8px; overflow: hidden; }
+html #segfix-chooser .ch-top {
+  position: relative; overflow: hidden; isolation: isolate; padding: 14px 20px 18px; border: 0; text-align: center;
+  background: linear-gradient(90deg,
+    var(--bs-away, #0b0d10) 0%,
+    color-mix(in srgb, var(--bs-away, #0b0d10) 54%, #0b0d10) 16%,
+    color-mix(in srgb, var(--bs-away, #0b0d10) 15%, #0b0d10) 34%,
+    #0b0d10 50%,
+    color-mix(in srgb, var(--bs-home, #0b0d10) 15%, #0b0d10) 66%,
+    color-mix(in srgb, var(--bs-home, #0b0d10) 54%, #0b0d10) 84%,
+    var(--bs-home, #0b0d10) 100%);
+  box-shadow: inset 0 -0.5px 0 var(--ap-line);
+}
+html #segfix-chooser .ch-eyebrow { justify-content: center; margin: 0 0 6px; color: var(--ap-label2); }
+html #segfix-chooser .ch-matchup { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 30px; }
+html #segfix-chooser .ch-team .nm { font: 600 20px/26px var(--ap-font); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55); }
+html #segfix-chooser .ch-at { font: 400 15px/20px var(--ap-font); color: var(--ap-label2); }
+html #segfix-chooser img.ch-big {
+  position: absolute; top: 50%; width: 150px; height: 150px; object-fit: contain; z-index: -1;
+  transform: translateY(-50%); opacity: 0.5; pointer-events: none;
+  -webkit-mask-image: linear-gradient(90deg, #000 35%, transparent 95%); mask-image: linear-gradient(90deg, #000 35%, transparent 95%);
+}
+html #segfix-chooser img.ch-big.a { left: -34px; }
+html #segfix-chooser img.ch-big.h { right: -34px; -webkit-mask-image: linear-gradient(270deg, #000 35%, transparent 95%); mask-image: linear-gradient(270deg, #000 35%, transparent 95%); }
+html #segfix-chooser .ch-h { display: none; }
+html #segfix-chooser .ch-list { margin: 16px 16px 0; padding: 0; gap: 0; border-radius: 18px; overflow: hidden; background: rgba(255, 255, 255, 0.06); box-shadow: inset 0 0 0 0.5px var(--ap-line); }
+html #segfix-chooser .ch-opt {
+  position: relative; display: flex; align-items: center; gap: 14px; width: 100%; box-sizing: border-box;
+  min-height: 64px; padding: 10px 16px; margin: 0; border: 0; border-radius: 0; background: none; text-align: left;
+}
+html #segfix-chooser .ch-opt + .ch-opt::before { content: ""; position: absolute; left: 58px; right: 0; top: 0; height: 0.5px; background: var(--ap-line); }
+html #segfix-chooser .ch-opt.sel { background: rgba(255, 255, 255, 0.10); }
+html #segfix-chooser .ch-opt:active { background: rgba(255, 255, 255, 0.16); }
+html #segfix-chooser .ch-opt .ic { width: 28px; height: 28px; flex: none; display: grid; place-items: center; color: var(--ap-label2); }
+html #segfix-chooser .ch-opt .ic svg { width: 24px; height: 24px; fill: currentColor; }
+html #segfix-chooser .ch-opt .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+html #segfix-chooser .ch-opt .k { display: none; }
+html #segfix-chooser .ch-cu { display: flex; align-items: center; gap: 10px; flex: none; padding: 6px 0 6px 10px; cursor: pointer; }
+html #segfix-chooser .ch-cu .lb { font: 400 13px/16px var(--ap-font); color: var(--ap-label2); }
+html #segfix-chooser .ch-cu.on .lb { color: var(--ap-label); }
+html #segfix-chooser .ch-cu .sw { position: relative; width: 51px; height: 31px; border-radius: 16px; background: rgba(120, 120, 128, 0.36); transition: background 0.2s ease; }
+html #segfix-chooser .ch-cu .sw::after {
+  content: ""; position: absolute; left: 2px; top: 2px; width: 27px; height: 27px; border-radius: 50%; background: #ffffff;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.3); transition: transform 0.2s ease;
+}
+html #segfix-chooser .ch-cu.on .sw { background: #34c759; }
+html #segfix-chooser .ch-cu.on .sw::after { transform: translateX(20px); }
+html #segfix-chooser .ch-cu:focus-visible { outline: 2px solid var(--ap-accent-text); outline-offset: 2px; border-radius: 12px; }
+html #segfix-chooser .ch-note { margin: 8px 32px 0; font: 400 12px/16px var(--ap-font); color: var(--ap-label3); text-shadow: none; }
+html #segfix-chooser .ch-foot { border: 0; padding: 6px 16px 0; justify-content: center; }
+html #segfix-chooser .ch-continue { padding: 0 16px; }
+@media (prefers-reduced-motion: reduce) { html #segfix-chooser .ch-cu .sw, html #segfix-chooser .ch-cu .sw::after { transition: none; } }
+@media (prefers-contrast: more) { html #segfix-chooser .ch-list { box-shadow: inset 0 0 0 1.5px #ffffff; } html #segfix-chooser .ch-cu .sw { box-shadow: inset 0 0 0 1.5px #ffffff; } }
