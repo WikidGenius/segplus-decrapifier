@@ -283,9 +283,17 @@
       await sleep(250);
     }
   }
+  // Hockey or basketball, for wording. The play-by-play knows, but it loads a
+  // few seconds after the page: until then, go by the game in the address
+  // (a Mammoth game is hockey), so the start menu never says "tip-off" for one.
+  function sportIsHockey() {
+    if (pbp.sport) return !!pbp.hockey;
+    try { const m = currentMatchup(); if (m) return !!m.hockey; } catch (e) {}
+    return /mammoth/i.test(location.pathname);
+  }
   // Pause, jump, wait until the picture is really at the target, then reveal + play.
   async function coveredJump(action) {
-    const labels = { tip: pbp.hockey ? "Heading to puck drop…" : "Heading to tip-off…", start: "Going to the start…", live: "Going live…" };
+    const labels = { tip: sportIsHockey() ? "Heading to puck drop…" : "Heading to tip-off…", start: "Going to the start…", live: "Going live…" };
     coverPlayer(labels[action] || "Loading…");
     const p = bmPlayer();
     try { if (p.isMuted()) p.unmute(); if (p.getVolume() < 5) p.setVolume(60); } catch (e) {}
@@ -2122,7 +2130,7 @@
         '<h2 class="ch-h">Choose your starting point</h2>' +
         '<div class="ch-list">' +
           opt("start", '<svg viewBox="0 0 24 24"><path d="M5 5h2.5v14H5zM19.5 6.2v11.6a1 1 0 0 1-1.55.83L9.5 12.83a1 1 0 0 1 0-1.66l8.45-5.8a1 1 0 0 1 1.55.83z"/></svg>', "From the beginning", "Includes the pregame show", "", false) +
-          opt("tip", '<svg viewBox="0 0 24 24"><path d="M5 4h14v2.5H5zM6.2 20h11.6a1 1 0 0 0 .83-1.55L12.83 9.7a1 1 0 0 0-1.66 0l-5.8 8.75A1 1 0 0 0 6.2 20z"/></svg>', (pbp.hockey ? "At puck drop" : "At tip-off"), (pbp.hockey ? "Starts moments before the opening face-off" : "Starts moments before the opening tip"), "Enter", true) +
+          opt("tip", '<svg viewBox="0 0 24 24"><path d="M5 4h14v2.5H5zM6.2 20h11.6a1 1 0 0 0 .83-1.55L12.83 9.7a1 1 0 0 0-1.66 0l-5.8 8.75A1 1 0 0 0 6.2 20z"/></svg>', (sportIsHockey() ? "At puck drop" : "At tip-off"), (sportIsHockey() ? "Starts moments before the opening face-off" : "Starts moments before the opening tip"), "Enter", true) +
           (live ? opt("live", '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M4.9 4.9a10 10 0 0 0 0 14.2M19.1 4.9a10 10 0 0 1 0 14.2M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>', "Live", "Jump to the current moment", "", false) : "") +
         "</div>" +
         '<div class="ch-foot">' +
