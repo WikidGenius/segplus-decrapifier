@@ -2941,7 +2941,7 @@
     if (w && w.dataset.owner !== SEGFIX_ID) { w.remove(); w = null; }
     // Safari plays SEG+ through its own video engine, where SEG+ shows no
     // Quality button: the gear then goes after our own bar buttons instead.
-    const anchor = document.getElementById("segfix-statsbtn") || document.getElementById("segfix-gamesbtn") ||
+    const anchor = document.getElementById("segfix-hlbtn") || document.getElementById("segfix-statsbtn") || document.getElementById("segfix-gamesbtn") ||
       document.getElementById("segfix-catchupbtn");
     if (!anchor) { if (w) w.remove(); document.getElementById("segfix-chatbar")?.remove(); return; }
     if (qBox) qBox.classList.add("segfix-hidden-ctl");
@@ -3724,7 +3724,9 @@
   setInterval(decorateGamesButton, 1000);
   // "Stats" button: shows the stats panel and the highlights any time, not
   // only during a break. Off again with a second click.
-  let overlayPinned = false;
+  let overlayPinned = false;      // score and stats panel pinned on
+  let hlPinned = false;           // highlights row pinned on
+  const HL_ICON = '<svg viewBox="0 0 24 24"><path d="M12 3.6l2.5 5.3 5.8.7-4.3 4 1.1 5.8L12 16.6l-5.1 2.8 1.1-5.8-4.3-4 5.8-.7z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>';
   const STATS_ICON = '<svg viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
   function decorateStatsButton() {
     if (!WATCH_RE.test(location.pathname)) return;
@@ -3742,8 +3744,22 @@
       after.insertAdjacentElement("afterend", b);
     }
     b.classList.toggle("on", overlayPinned);
-    b.title = overlayPinned ? "Hide stats and highlights" : "Show stats and highlights now";
+    b.title = overlayPinned ? "Hide the score and stats" : "Show the score and stats";
     b.setAttribute("aria-pressed", String(overlayPinned));
+    // Highlights have their own button: the row and the stats panel are
+    // shown and hidden separately.
+    let h = document.getElementById("segfix-hlbtn");
+    if (!h) {
+      h = document.createElement("button");
+      h.type = "button";
+      h.id = "segfix-hlbtn";
+      h.innerHTML = HL_ICON + "<span>Highlights</span>";
+      h.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); hlPinned = !hlPinned; decorateStatsButton(); });
+      b.insertAdjacentElement("afterend", h);
+    }
+    h.classList.toggle("on", hlPinned);
+    h.title = hlPinned ? "Hide the highlights" : "Show the highlights";
+    h.setAttribute("aria-pressed", String(hlPinned));
   }
   setInterval(decorateStatsButton, 1000);
   onDoc("click", (e) => {
@@ -4410,7 +4426,7 @@
     }
   }
   function updateHlStrip(span) {
-    const show = highlightOn && !spoilerShield && pbp.goals.length > 0 && !!(span || hl.active || overlayPinned || reel.running || filler.active);
+    const show = highlightOn && !spoilerShield && pbp.goals.length > 0 && !!(span || hl.active || hlPinned || reel.running || filler.active);
     if (!show) { hideHlStrip(); return; }
     const el = getHlStrip();
     el.classList.add("show");
