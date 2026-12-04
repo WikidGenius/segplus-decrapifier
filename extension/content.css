@@ -1943,7 +1943,6 @@ html.segfix-spoilers #segfix-breakstats .bs-score { filter: blur(7px); }
   font-variant-numeric: tabular-nums;
 }
 #segfix-hlstrip .hl-chip:hover { background: rgba(var(--sf-accent-rgb), 0.3); }
-#segfix-hlstrip .hl-chip.seen { opacity: 0.55; }
 #segfix-hlstrip .hl-chip.on {
   border-color: var(--sf-gold);
   background: rgba(var(--sf-accent-rgb), 0.38);
@@ -2078,14 +2077,16 @@ html #segfix-hlstrip .hl-head {
 }
 html #segfix-hlstrip .hl-row {
   gap: 10px; padding: 4px 0 14px; margin: -4px 0 -14px; scrollbar-width: none;
+  scroll-snap-type: x proximity; overscroll-behavior-x: contain;
 }
+html #segfix-hlstrip .hl-chip { scroll-snap-align: start; }
 html #segfix-hlstrip .hl-row::-webkit-scrollbar { display: none; }
 html #segfix-hlstrip .hl-chip {
   display: grid; grid-template-columns: 1fr 28px; align-items: center; column-gap: 12px;
   min-height: 56px; min-width: 190px; padding: 8px 10px 8px 16px; border: 0; border-radius: 18px; text-align: left;
   background: var(--ap-surface); color: var(--ap-label);
   box-shadow: inset 0 0 0 0.5px var(--ap-line), 0 3px 10px rgba(0, 0, 0, 0.22);
-  opacity: 1;
+  transition: opacity 0.12s linear;
 }
 html #segfix-hlstrip .hl-chip .hl-tx { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 html #segfix-hlstrip .hl-chip b { font: 600 15px/20px var(--ap-font); color: var(--ap-label); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -2100,7 +2101,6 @@ html #segfix-hlstrip .hl-chip .hl-mark {
 }
 html #segfix-hlstrip .hl-chip .hl-mark svg { width: 13px; height: 13px; fill: currentColor; display: block; }
 /* Watched: quieter, with a check. */
-html #segfix-hlstrip .hl-chip.seen { opacity: 1; }
 html #segfix-hlstrip .hl-chip.seen b { color: var(--ap-label2); }
 html #segfix-hlstrip .hl-chip.seen .hl-mark { background: none; color: var(--ap-label3); }
 html #segfix-hlstrip .hl-chip.seen .hl-mark svg { width: 16px; height: 16px; fill: none; }
@@ -2264,7 +2264,10 @@ html.segfix-quiet #primaryViewer video { filter: blur(22px) brightness(0.55) sat
 html { --ap-edge: 24px; --ap-floor: 96px; }
 html #segfix-breakstats { left: var(--ap-edge); bottom: var(--ap-floor); transition: opacity 0.25s var(--sf-ease), transform 0.3s var(--sf-ease), bottom 0.3s var(--sf-ease); }
 html:has(#segfix-hlstrip.show) #segfix-breakstats { bottom: calc(var(--ap-floor) + 112px); }
-html #segfix-hlstrip { left: var(--ap-edge); bottom: var(--ap-floor); transform: translateY(10px); max-width: calc(100% - var(--ap-edge) * 2 - 320px); }
+/* The highlights row runs the full width of the picture, and stops short of
+   the skip button only while that is showing. */
+html #segfix-hlstrip { left: var(--ap-edge); bottom: var(--ap-floor); transform: translateY(10px); max-width: calc(100% - var(--ap-edge) * 2); }
+html:has(#segfix-skipbox.show .segfix-skipbtn) #segfix-hlstrip { max-width: calc(100% - var(--ap-edge) * 2 - 320px); }
 html #segfix-hlstrip.show { transform: none; }
 html #segfix-skipbox { right: var(--ap-edge); bottom: var(--ap-floor); }
 /* Our own bar: top right of the picture, on the same margin as everything
