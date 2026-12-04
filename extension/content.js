@@ -1620,12 +1620,15 @@
   // The DASH clock (Chrome, and the timeline taken from a DASH manifest)
   // runs 15.0s ahead of the HLS one. One game's measurement: if highlights
   // drift on another feed, this is the number to revisit.
-  const EVENT_DELAY_NBA = 1.8, EVENT_DELAY_HLS = 8.7, DASH_AHEAD = 15.0;
+  const EVENT_DELAY_REPLAY = 1.8, EVENT_DELAY_HLS = 8.7, DASH_AHEAD = 15.0;
   function eventDelay() {
-    // Basketball: measured at a Jazz tip-off on a Safari recording (Dec 3 2026),
-    // the picture ran 1.8s behind ESPN's time, not hockey's 8.7s.
-    const base = pbp.hockey ? EVENT_DELAY_HLS : EVENT_DELAY_NBA;
-    return safariMpd.mode === "hls" || usingNativeClock() ? base : base + DASH_AHEAD;
+    // Two measurements so far (Dec 3 2026): a live Mammoth goal ran 8.7s behind
+    // ESPN's time on the live stream's clock; a Jazz tip-off on a Safari
+    // recording ran 1.8s behind on the recording's own clock. Treated as live
+    // vs recording (the recording is stamped differently), not hockey vs
+    // basketball, until a third measurement says otherwise.
+    if (usingNativeClock()) return EVENT_DELAY_REPLAY;
+    return safariMpd.mode === "hls" ? EVENT_DELAY_HLS : EVENT_DELAY_HLS + DASH_AHEAD;
   }
   function gameStartEpoch() {
     if (pbp.tipReal == null) return null;
@@ -2210,7 +2213,12 @@
     coverPlayer("");                 // cover first, so nothing shows as the card fades
     closeChooser(false);
     await coveredJump(action);
+    // Start of Game with Catch Up on: highlights only from here.
+    if (action === "tip" && chooserCatchUp && !reel.running) turbo();
   }
+  const CHOOSER_CU_KEY = "segfix-start-catchup";
+  let chooserCatchUp = false;
+  try { chooserCatchUp = localStorage.getItem(CHOOSER_CU_KEY) === "1"; } catch (e) {}
   const escHtml = (x) => String(x).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   async function fillChooserMatchup(el) {
     const info = currentMatchup();
@@ -2227,8 +2235,11 @@
     try {
       const [away, home] = await Promise.all(info.teams.map((t) => teamRecord(info.sport, t.abbr, info.date, info.hockey)));
       const logo = (t) => t.logo ? `<img src="${escHtml(t.logo.replace("/500/", "/500-dark/"))}" data-fallback="${escHtml(t.logo)}" alt="">` : "";
-      const team = (t) => `<span class="ch-team">${logo(t)}<span class="nm">${escHtml(t.name)}</span></span>`;
-      box.innerHTML = team(away) + '<span class="ch-at">@</span>' + team(home);
+      const team = (t) => `<span class="ch-team"><span class="nm">${escHtml(t.name)}</span></span>`;
+      const big = (t, side) => logo(t).replace("<img ", `<img class="ch-big ${side}" `);
+      box.innerHTML = big(away, "a") + big(home, "h") + team(away) + '<span class="ch-at">@</span>' + team(home);
+      const top = el.querySelector(".ch-top");
+      if (top) { top.style.setProperty("--bs-away", away.color); top.style.setProperty("--bs-home", home.color); }
       box.querySelectorAll("img").forEach((img) => img.addEventListener("error", () => {
         if (img.dataset.fallback && img.src !== img.dataset.fallback) img.src = img.dataset.fallback; else img.remove();
       }));
@@ -2272,30 +2283,41 @@
     const live = isLiveNow();
     const el = document.createElement("div");
     el.id = "segfix-chooser";
-    const opt = (a, icon, title, sub, key, sel) =>
+    const opt = (a, icon, title, sub, extra, sel) =>
       `<button type="button" class="ch-opt${sel ? " sel" : ""}" data-a="${a}"><span class="ic">${icon}</span>` +
-      `<span class="tx"><span class="t">${title}</span><span class="s">${sub}</span></span>` +
-      `<span class="k">Enter</span></button>`;
+      `<span class="tx"><span class="t">${title}</span><span class="s">${sub}</span></span>${extra || ""}</button>`;
+    const cuSwitch = `<span class="ch-cu${chooserCatchUp ? " on" : ""}" role="switch" aria-checked="${chooserCatchUp}" aria-label="Catch Up" tabindex="0"><span class="lb">Catch Up</span><span class="sw"></span></span>`;
     el.innerHTML =
-      '<div class="ch-card" role="dialog" aria-label="Choose your starting point">' +
+      '<div class="ch-card" role="dialog" aria-label="Where to start">' +
         '<div class="ch-top">' +
           '<div class="ch-eyebrow">' + (live ? '<span class="ch-live">Live</span>' : '<span>Replay</span>') + '<span class="ch-date"></span></div>' +
           '<div class="ch-matchup"></div>' +
         "</div>" +
-        '<h2 class="ch-h">Choose your starting point</h2>' +
         '<div class="ch-list">' +
-          opt("start", '<svg viewBox="0 0 24 24"><path d="M5 5h2.5v14H5zM19.5 6.2v11.6a1 1 0 0 1-1.55.83L9.5 12.83a1 1 0 0 1 0-1.66l8.45-5.8a1 1 0 0 1 1.55.83z"/></svg>', "From the beginning", "Includes the pregame show", "", false) +
-          opt("tip", '<svg viewBox="0 0 24 24"><path d="M5 4h14v2.5H5zM6.2 20h11.6a1 1 0 0 0 .83-1.55L12.83 9.7a1 1 0 0 0-1.66 0l-5.8 8.75A1 1 0 0 0 6.2 20z"/></svg>', (sportIsHockey() ? "At puck drop" : "At tip-off"), (sportIsHockey() ? "Starts moments before the opening face-off" : "Starts moments before the opening tip"), "Enter", true) +
-          (live ? opt("live", '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M4.9 4.9a10 10 0 0 0 0 14.2M19.1 4.9a10 10 0 0 1 0 14.2M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>', "Live", "Jump to the current moment", "", false) : "") +
+          opt("start", '<svg viewBox="0 0 24 24"><path d="M5 5h2.5v14H5zM19.5 6.2v11.6a1 1 0 0 1-1.55.83L9.5 12.83a1 1 0 0 1 0-1.66l8.45-5.8a1 1 0 0 1 1.55.83z"/></svg>', "Start of Broadcast", "Includes the pregame show", "", false) +
+          opt("tip", '<svg viewBox="0 0 24 24"><path d="M8 5.14v13.72a1 1 0 0 0 1.5.86l11.14-6.86a1 1 0 0 0 0-1.72L9.5 4.28A1 1 0 0 0 8 5.14z"/></svg>', "Start of Game", (sportIsHockey() ? "Puck drop" : "Tip-off"), cuSwitch, !live) +
+          (live ? opt("live", '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M4.9 4.9a10 10 0 0 0 0 14.2M19.1 4.9a10 10 0 0 1 0 14.2M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>', "Join Live", "What's happening right now", "", true) : "") +
         "</div>" +
+        '<p class="ch-note">Catch Up plays only the highlights until you\'re live, or until the replay ends.</p>' +
         '<div class="ch-foot">' +
           '<button type="button" class="ch-continue" data-a="resume">Continue from current position</button>' +
         "</div>" +
       "</div>";
+    const flipCatchUp = (sw) => {
+      chooserCatchUp = !chooserCatchUp;
+      try { localStorage.setItem(CHOOSER_CU_KEY, chooserCatchUp ? "1" : "0"); } catch (e) {}
+      sw.classList.toggle("on", chooserCatchUp); sw.setAttribute("aria-checked", String(chooserCatchUp));
+    };
+    el.addEventListener("keydown", (e) => {
+      const sw = e.target.closest && e.target.closest(".ch-cu");
+      if (sw && (e.key === " " || e.key === "Enter")) { e.preventDefault(); e.stopPropagation(); flipCatchUp(sw); }
+    }, true);
     el.querySelectorAll(".ch-opt").forEach((r) => r.addEventListener("mouseenter", () => {
       el.querySelectorAll(".ch-opt").forEach((x) => x.classList.toggle("sel", x === r));
     }));
     el.addEventListener("click", (e) => {
+      const sw = e.target.closest(".ch-cu");
+      if (sw) { e.preventDefault(); e.stopPropagation(); flipCatchUp(sw); return; }   // the switch only flips, it doesn't start anything
       const b = e.target.closest("[data-a]");
       if (!b) return;
       e.preventDefault();
