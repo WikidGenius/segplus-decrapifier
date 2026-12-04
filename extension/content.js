@@ -2674,8 +2674,6 @@
     rows.push({ g: G2, id: "hr", name: "Play highlights", val: highlightOn ? "On" : "Off" });
     rows.push({ g: G2, id: "qc", name: "Blur and lower volume", val: quietOn ? "On" : "Off" });
     rows.push({ g: G2, id: "bs", name: "Show stats", val: breakStatsOn ? "On" : "Off" });
-    rows.push({ g: G3, id: "xs", name: "Extra stats", val: overlayPinned ? "On" : "Off" });
-    rows.push({ g: G3, id: "ob", name: "Score bug", val: ownBugOn ? "On" : "Off" });
     rows.push({ g: G3, id: "sp", name: "Hide scores", val: spoilerShield ? "On" : "Off" });
     rows.push({ g: G4, id: "gm", name: "Utah tonight", val: "" });
     if (chatEl() && isLiveNow()) rows.push({ g: G4, id: "ch", name: "Chat", val: chat.open ? "On" : "Off" });
@@ -2691,8 +2689,6 @@
     if (id === "s") { const cur = speedNow(); return SPEEDS.map((x) => ({ v: String(x), t: speedName(x), on: Math.abs(cur - x) < 0.01 })); }
     if (id === "a") { const f = audioFeeds(); const vid = feedsAreVideo(f); return f ? f.opts.map((o) => ({ v: o.name, t: vid ? o.name : audioName(o.name), on: o.name === f.current })) : []; }
     if (id === "wm") return [{ v: "auto", t: "Automatically", on: watchMode === "auto" }, { v: "normal", t: "With a button", on: watchMode !== "auto" }];
-    if (id === "xs") return toggleChoices(overlayPinned);
-    if (id === "ob") return toggleChoices(ownBugOn);
     if (id === "gm") return [{ v: "open", t: "Show tonight's games", on: false }];
     if (id === "ch") return toggleChoices(chat.open);
     if (id === "hr") return toggleChoices(highlightOn);
@@ -2734,10 +2730,6 @@
       closeSettings();
       setTimeout(() => toggleGames(true), 60);     // after this click has finished closing things
       return;
-    } else if (id === "xs") {
-      setExtraStats(c.v === "on");
-    } else if (id === "ob") {
-      setOwnBug(c.v === "on");
     } else if (id === "ch") {
       toggleChat(c.v === "on");
     } else if (id === "qc") {
@@ -2761,7 +2753,7 @@
     const sub = w.querySelector(".st-sub");
     if (!setOpenRow) { sub.classList.remove("show"); sub.innerHTML = ""; return; }
     const choices = settingsChoices(setOpenRow);
-    const head = { q: "Quality", s: "Speed", a: feedsAreVideo(audioFeeds()) ? "Video feed" : "Audio", wm: "Skip commercials", go: "Jump to", qc: "Blur and lower volume", hr: "Play highlights", bs: "Show stats", sp: "Hide scores", gm: "Utah tonight", ch: "Chat", xs: "Extra stats", ob: "Score bug" }[setOpenRow];
+    const head = { q: "Quality", s: "Speed", a: feedsAreVideo(audioFeeds()) ? "Video feed" : "Audio", wm: "Skip commercials", go: "Jump to", qc: "Blur and lower volume", hr: "Play highlights", bs: "Show stats", sp: "Hide scores", gm: "Utah tonight", ch: "Chat" }[setOpenRow];
     sub.innerHTML = `<div class="st-head">${head}</div>` + choices.map((c) => {
       const waiting = setOpenRow === "q" && setConfirm && setConfirm.v === c.v;
       return `<button type="button" class="st-opt${c.on ? " on" : ""}${waiting ? " confirm" : ""}" data-v="${c.v}"><span class="st-ck">✓</span><span>${c.t}</span>` +
@@ -3420,7 +3412,7 @@
     }
     const bar = document.querySelector("#primaryViewer .player-controls .left-side");
     const barShown = !!bar && bar.offsetParent !== null && getComputedStyle(bar).visibility !== "hidden";
-    const busy = toolsHover || gamesOpen || !!document.querySelector("#segfix-settings.open");
+    const busy = toolsHover || gamesOpen || ovOpen || !!document.querySelector("#segfix-settings.open");
     el.classList.toggle("show", barShown || busy);
     // With the controls faded out, the highlights row (and anything else that
     // normally clears the control bar) settles at the bottom edge.
@@ -3580,15 +3572,35 @@
   let overlayPinned = false;      // "Extra stats"
   let ownBugOn = false;           // "Score bug"
   try { overlayPinned = localStorage.getItem(XSTATS_KEY) === "1"; ownBugOn = localStorage.getItem(OWNBUG_KEY) === "1"; } catch (e) {}
-  function setExtraStats(on) { overlayPinned = !!on; try { localStorage.setItem(XSTATS_KEY, on ? "1" : "0"); } catch (e) {} decorateStatsButton(); }
+  function setExtraStats(on) { overlayPinned = !!on; try { localStorage.setItem(XSTATS_KEY, on ? "1" : "0"); } catch (e) {} }
   function setOwnBug(on) { ownBugOn = !!on; try { localStorage.setItem(OWNBUG_KEY, on ? "1" : "0"); } catch (e) {} bsSig = ""; }
-  let hlPinned = false;           // highlights row pinned on
-  const HL_ICON = '<svg viewBox="0 0 24 24"><path d="M12 3.6l2.5 5.3 5.8.7-4.3 4 1.1 5.8L12 16.6l-5.1 2.8 1.1-5.8-4.3-4 5.8-.7z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>';
-  const STATS_ICON = '<svg viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
+  const HLPIN_KEY = "segfix-hl-pinned";
+  let hlPinned = false;           // "Highlights"
+  try { hlPinned = localStorage.getItem(HLPIN_KEY) === "1"; } catch (e) {}
+  function setHlPinned(on) { hlPinned = !!on; try { localStorage.setItem(HLPIN_KEY, on ? "1" : "0"); } catch (e) {} hlSig = ""; }
+  // One Overlays button (two stacked panes). Its menu has three checkboxes
+  // that can be on in any combination: Score bug, Stats, Highlights.
+  const OVERLAY_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><rect x="3.5" y="8.5" width="12" height="12" rx="2.6"/><path d="M8.5 5.5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2"/></svg>';
+  const OVERLAYS = [
+    { id: "bug", name: "Score bug", on: () => ownBugOn, set: (v) => setOwnBug(v) },
+    { id: "stats", name: "Stats", on: () => overlayPinned, set: (v) => setExtraStats(v) },
+    { id: "hl", name: "Highlights", on: () => hlPinned, set: (v) => setHlPinned(v) },
+  ];
+  let ovOpen = false;
+  function renderOverlayMenu() {
+    const m = document.getElementById("segfix-ovmenu");
+    if (!m) return;
+    m.classList.toggle("show", ovOpen);
+    for (const o of OVERLAYS) {
+      const r = m.querySelector(`[data-ov="${o.id}"]`);
+      if (r) { r.classList.toggle("on", o.on()); r.setAttribute("aria-checked", String(o.on())); }
+    }
+  }
   function decorateStatsButton() {
     if (!WATCH_RE.test(location.pathname)) return;
     const right = controlRight();
     if (!right) return;
+    document.getElementById("segfix-hlbtn")?.remove();          // (the separate highlights button is gone)
     let b = document.getElementById("segfix-statsbtn");
     if (!b) {
       const after = right.querySelector("#segfix-gamesbtn");
@@ -3596,27 +3608,32 @@
       b = document.createElement("button");
       b.type = "button";
       b.id = "segfix-statsbtn";
-      b.innerHTML = STATS_ICON + "<span>Stats</span>";
-      b.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); setExtraStats(!overlayPinned); });
+      b.innerHTML = OVERLAY_ICON + "<span>Overlays</span>";
+      b.title = "Overlays";
+      b.setAttribute("aria-haspopup", "menu");
+      b.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); ovOpen = !ovOpen; if (ovOpen) closeSettings(); renderOverlayMenu(); });
       after.insertAdjacentElement("afterend", b);
     }
-    b.classList.toggle("on", overlayPinned);
-    b.title = overlayPinned ? "Hide the extra stats" : "Show extra stats under the score bug";
-    b.setAttribute("aria-pressed", String(overlayPinned));
-    // Highlights have their own button: the row and the stats panel are
-    // shown and hidden separately.
-    let h = document.getElementById("segfix-hlbtn");
-    if (!h) {
-      h = document.createElement("button");
-      h.type = "button";
-      h.id = "segfix-hlbtn";
-      h.innerHTML = HL_ICON + "<span>Highlights</span>";
-      h.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); hlPinned = !hlPinned; decorateStatsButton(); });
-      b.insertAdjacentElement("afterend", h);
+    let m = document.getElementById("segfix-ovmenu");
+    if (!m) {
+      m = document.createElement("div");
+      m.id = "segfix-ovmenu";
+      m.setAttribute("role", "menu");
+      m.innerHTML = '<div class="ov-head">Overlays</div>' + OVERLAYS.map((o) =>
+        `<button type="button" class="ov-row" role="menuitemcheckbox" data-ov="${o.id}"><span class="ov-ck"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>${o.name}</span></button>`).join("");
+      m.addEventListener("click", (e) => {
+        e.preventDefault(); e.stopPropagation();
+        const r = e.target instanceof Element && e.target.closest("[data-ov]");
+        const o = r && OVERLAYS.find((x) => x.id === r.dataset.ov);
+        if (o) { o.set(!o.on()); renderOverlayMenu(); }        // stays open: tick as many as you like
+      });
+      onDoc("click", (e) => { if (ovOpen && !m.contains(e.target) && !b.contains(e.target)) { ovOpen = false; renderOverlayMenu(); } });
     }
-    h.classList.toggle("on", hlPinned);
-    h.title = hlPinned ? "Hide the highlights" : "Show the highlights";
-    h.setAttribute("aria-pressed", String(hlPinned));
+    if (m.parentElement !== right) right.appendChild(m);
+    const any = OVERLAYS.some((o) => o.on());
+    b.classList.toggle("on", any);
+    b.setAttribute("aria-expanded", String(ovOpen));
+    renderOverlayMenu();
   }
   setInterval(decorateStatsButton, 1000);
   onDoc("click", (e) => {
@@ -3895,7 +3912,7 @@
   // Measured on the full frame in a photo of a Mammoth broadcast: SEG
   // watermark top at 5.3% of the picture's height, their bug from 7.2% to
   // 17.7%, and from 5.7% to 26.2% of its width.
-  const BUG = { x: 0.057, w: 0.205, top: 0.045, h: 0.14, y: 0.185 };
+  const BUG = { x: 0.053, w: 0.205, top: 0.045, h: 0.14, y: 0.181 };   // x and y nudged from a photo of the Mac: ours sat 0.4% right of theirs
   function placeCompactStats(el) {
     const v = document.querySelector("#primaryViewer video"), host = el.parentElement;
     if (!v || !host) return;
@@ -4095,7 +4112,7 @@
       if (reel.token !== my) return;
       const now = epochNow();
       if (now == null) { toast("Highlights aren't ready yet"); break; }
-      const order = spoilerShield ? [] : pbp.goals.map((g, i) => [goalEpoch(g), i]).filter((x) => x[0] != null).sort((a, b) => a[0] - b[0]);
+      const order = pbp.goals.map((g, i) => [goalEpoch(g), i]).filter((x) => x[0] != null).sort((a, b) => a[0] - b[0]);
       const next = order.find((x) => x[0] > now + 1);          // the next moment still ahead
       if (!next) { ended = true; break; }
       const [e, i] = next;
@@ -4199,7 +4216,7 @@
   function renderHlStrip(force) {
     const el = document.getElementById("segfix-hlstrip");
     if (!el) return;
-    const sig = [pbp.eventId || "", pbp.goals.length, [...hl.shown].join(","), hl.current, hl.active, reel.idx].join("|");
+    const sig = [pbp.eventId || "", pbp.goals.length, [...hl.shown].join(","), hl.current, hl.active, reel.idx, spoilerShield ? "sp" : ""].join("|");
     if (!force && sig === hlSig) return;
     hlSig = sig;
     const row = el.querySelector(".hl-row");
@@ -4217,16 +4234,18 @@
         : state === "seen" ? '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>'
         : '<svg viewBox="0 0 24 24"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>';
       // Whose it is: the team's logo leads the card.
-      const side = sides && g.team ? (g.team === sides.away.id ? sides.away : g.team === sides.home.id ? sides.home : null) : null;
+      // Hiding scores: no team, no name, no play type. Just "Highlight 3" and when.
+      const vague = spoilerShield;
+      const side = !vague && sides && g.team ? (g.team === sides.away.id ? sides.away : g.team === sides.home.id ? sides.home : null) : null;
       const logo = side && side.logo ? `<img class="hl-logo" src="${escHtml(side.logo.replace("/500/", "/500-dark/"))}" data-fallback="${escHtml(side.logo)}" alt="">` : "";
       if (logo) b.classList.add("has-logo");
       if (side && side.color) b.style.setProperty("--tc", side.color);
-      b.innerHTML = logo + `<span class="hl-tx"><b>${escHtml(g.scorer || g.txt || "Highlight")}</b>` +
-        `<span class="hl-meta"><span class="hl-kind">${escHtml(kindTxt)}</span> · ${escHtml(playPeriodTxt(g))}</span></span>` +
+      b.innerHTML = logo + `<span class="hl-tx"><b>${escHtml(vague ? "Highlight " + (i + 1) : g.scorer || g.txt || "Highlight")}</b>` +
+        `<span class="hl-meta">${vague ? "" : `<span class="hl-kind">${escHtml(kindTxt)}</span> · `}${escHtml(playPeriodTxt(g))}</span></span>` +
         `<span class="hl-mark">${mark}</span>`;
       const li = b.querySelector("img.hl-logo");
       if (li) li.addEventListener("error", () => { if (li.dataset.fallback && li.src !== li.dataset.fallback) li.src = li.dataset.fallback; else { li.remove(); b.classList.remove("has-logo"); } });
-      b.setAttribute("aria-label", `${side ? side.abbr + ", " : ""}${kindTxt}, ${g.scorer || g.txt || "highlight"}, ${playPeriodTxt(g)}` + (state === "on" ? ", playing" : state === "seen" ? ", watched" : ""));
+      b.setAttribute("aria-label", (vague ? `Highlight ${i + 1}, ${playPeriodTxt(g)}` : `${side ? side.abbr + ", " : ""}${kindTxt}, ${g.scorer || g.txt || "highlight"}, ${playPeriodTxt(g)}`) + (state === "on" ? ", playing" : state === "seen" ? ", watched" : ""));
       b.addEventListener("click", (ev) => {
         ev.preventDefault(); ev.stopPropagation();
         // A highlight is a bookmark: tapping it goes to that moment of the
@@ -4268,7 +4287,7 @@
     }
   }
   function updateHlStrip(span) {
-    const show = highlightOn && !spoilerShield && pbp.goals.length > 0 && !!(span || hl.active || hlPinned || reel.running || filler.active);
+    const show = pbp.goals.length > 0 && (hlPinned || reel.running || (highlightOn && !spoilerShield && !!(span || hl.active || filler.active)));
     if (!show) { hideHlStrip(); return; }
     const el = getHlStrip();
     el.classList.add("show");
@@ -4412,7 +4431,8 @@
     if (el.parentElement !== host) host.appendChild(el);
     const g = pbp.goals[reel.idx];
     const kind = String(g.kind || "GOAL");
-    const txt = (g.scorer || g.txt || "Highlight") + " · " + kind.charAt(0) + kind.slice(1).toLowerCase() + " · " + playPeriodTxt(g);
+    const txt = spoilerShield ? "Highlight " + (reel.idx + 1) + " · " + playPeriodTxt(g)
+      : (g.scorer || g.txt || "Highlight") + " · " + kind.charAt(0) + kind.slice(1).toLowerCase() + " · " + playPeriodTxt(g);
     const sp = el.querySelector("span");
     if (sp.textContent !== txt) sp.textContent = txt;
     el.classList.add("show");
