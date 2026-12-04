@@ -205,16 +205,7 @@
     if (b) { b.click(); toast("From start"); return true; }
     return false;
   }
-  // From tip-off: ~3 seconds before the opening tip / puck drop (from play-by-play).
   const TIP_LEAD = 3;
-  function goTipOff() {
-    const tip = gameStartEpoch();
-    if (bmPlayer() && tip != null && seekEpoch(tip - TIP_LEAD)) return true;
-    // No tip-off time (game hasn't tipped yet, or no play-by-play): a live game
-    // that hasn't started -> live is right before tip-off; otherwise the start.
-    if (isLiveNow()) return goLive();
-    return goFromStart();
-  }
   function goLive() {
     const p = bmPlayer();
     try { if (p && p.isLive()) { p.timeShift(0); return true; } } catch (e) {}
@@ -528,21 +519,6 @@
     // These buttons are retired: the gear menu's "Go to" row does the same
     // from inside the player.
     pip.parentElement.querySelector(".segfix-starts")?.remove();
-    return;
-    // eslint-disable-next-line no-unreachable
-    let row = pip.parentElement.querySelector(".segfix-starts");
-    if (!row) {
-      row = makeStartRow((sp) => {
-        if (!doStart(sp)) toast(sp === "0" ? "Start isn't available here" : "Already live");
-      }, false);
-      row.classList.add("segfix-starts-top");
-      pip.insertAdjacentElement("afterend", row);
-    }
-    setStartRowSport(row, pbp.hockey);
-    const p = bmPlayer();
-    let live = false, behind = false;
-    try { live = !!(p && p.isLive()); behind = live && p.getTimeShift() < -20; } catch (e) {}
-    setLiveButton(row, behind);
   }
   // Add or remove the Live button (removed, not hidden, so no stylesheet can show it).
   function setLiveButton(row, on) {
@@ -630,124 +606,6 @@
     try { sessionStorage.setItem(key, JSON.stringify(out)); } catch (e) {}
     return out;
   }
-
-  let recordsFor = null;
-  async function decorateRecords() {
-    const host = document.querySelector("#primaryViewer > div:has(.nav-pip-selector)");
-    if (!WATCH_RE.test(location.pathname) || !host) return;
-    const slug = gameSlug() || (playerProps().title ? "title:" + playerProps().title : null);
-    if (!slug) return;
-    const existing = document.querySelector(".segfix-matchup:not(.over)");
-    if (existing && existing.dataset.slug === slug) return;
-    if (recordsFor === slug) return; // fetch already in flight
-    existing?.remove();
-    const info = currentMatchup();
-    if (!info) return;
-    recordsFor = slug;
-    try {
-      const [away, home] = await Promise.all(
-        info.teams.map((t) => teamRecord(info.sport, t.abbr, info.date, info.hockey))
-      );
-      const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-      const rec = (t) => info.hockey
-        ? `<em>${esc(t.w)}</em>&ndash;${esc(t.l)}&ndash;${esc(t.otl)}`
-        : `<em>${esc(t.w)}</em>&ndash;${esc(t.l)}`;
-      const team = (t, side) =>
-        `<div class="sb-team ${side}" style="--tc:${esc(t.color)}">` +
-          `<span class="sb-logo">${t.logo ? `<img src="${esc(t.logo.replace("/500/", "/500-dark/"))}" data-fallback="${esc(t.logo)}" alt="">` : ""}</span>` +
-          `<span class="sb-name"><b>${esc(t.name)}</b><i class="sb-stat"></i></span>` +
-          `<span class="sb-pts"></span>` +
-        `</div>`;
-      const el = document.createElement("div");
-      el.className = "segfix-matchup";
-      el.dataset.slug = slug;
-      el.title = "";
-      el.style.setProperty("--away", away.color);
-      el.style.setProperty("--home", home.color);
-      el.innerHTML = team(away, "away") + `<div class="sb-vs">AT</div>` + team(home, "home");
-      // Dark-background logo first; fall back to the regular logo, then to nothing.
-      el.querySelectorAll(".sb-logo img").forEach((img) => {
-        img.addEventListener("error", () => {
-          if (img.dataset.fallback && img.src !== img.dataset.fallback) img.src = img.dataset.fallback;
-          else img.remove();
-        });
-      });
-      const target = document.querySelector("#primaryViewer > div:has(.nav-pip-selector)");
-      if (target && (gameSlug() || ("title:" + playerProps().title)) === slug) {
-        document.querySelectorAll(".segfix-matchup").forEach((x) => x.remove());
-        target.appendChild(el);
-        placeScoreBar();
-      }
-    } catch (e) {
-      // Records are a nice-to-have; fail quietly.
-    } finally {
-      recordsFor = null;
-    }
-  }
-
-  // The bar above the video is a score bar: score and period in the middle,
-  // two stats beside each team. It follows the moment on screen (see
-  // gameStateAt), and stays blank under the spoiler shield.
-  // Where the bar sits: above the video (in the page header), on the video
-  // (top centre, shown with the player controls), or off.
-  const SCOREBAR_KEY = "segfix-scorebar";
-  // Off unless asked for: the broadcast's own bug already has score, shots,
-  // period and clock. The on-video stats strip was cut for the same reason.
-  let scoreBarAt = "off";
-  // (Retired: the score bug option on the video replaces it.)
-  function setScoreBar(v) {
-    scoreBarAt = v;
-    try { localStorage.setItem(SCOREBAR_KEY, v); } catch (e) {}
-    placeScoreBar();
-  }
-  function placeScoreBar() {
-    const el = document.querySelector(".segfix-matchup:not(.over)");
-    if (!el) return;
-    const head = document.querySelector("#primaryViewer > div:has(.nav-pip-selector)");
-    const vid = document.getElementById("videoPlayer");
-    if (head && el.parentElement !== head) head.appendChild(el);
-    el.classList.remove("over");
-    el.classList.toggle("off", scoreBarAt === "off");
-    // Stats strip on the video: a copy of the bar, restyled to stats only.
-    let strip = document.getElementById("segfix-statstrip");
-    if (scoreBarAt !== "over" || !vid) { strip?.remove(); return; }
-    if (!strip || strip.dataset.slug !== el.dataset.slug) {
-      strip?.remove();
-      strip = el.cloneNode(true);
-      strip.id = "segfix-statstrip"; strip.className = "segfix-matchup over";
-      strip.querySelectorAll(".sb-logo img").forEach((img) => img.addEventListener("error", () => {
-        if (img.dataset.fallback && img.src !== img.dataset.fallback) img.src = img.dataset.fallback; else img.remove();
-      }));
-    }
-    if (strip.parentElement !== vid) vid.appendChild(strip);
-    strip.classList.toggle("show", !!document.querySelector("#segfix-tools.show"));
-  }
-  function updateScoreBar() {
-    placeScoreBar();
-    document.querySelectorAll(".segfix-matchup").forEach(fillScoreBar);
-  }
-  function fillScoreBar(el) {
-    const set = (sel, v) => { const n = el.querySelector(sel); if (n && n.textContent !== v) n.textContent = v; };
-    let sl = null, rows = [];
-    if (!spoilerShield) { try { sl = summaryScoreLine(); rows = summaryStatRows(); } catch (e) {} }
-    const has = !!sl && sl.awayScore !== "" && sl.awayScore != null;
-    set(".sb-team.away .sb-pts", has ? String(sl.awayScore) : "");
-    set(".sb-team.home .sb-pts", has ? String(sl.homeScore) : "");
-    set(".sb-vs", has && sl.detail ? sl.detail : "AT");
-    const pick = (label) => rows.find((r) => r.label === label);
-    // On the video the bar is stats only (the broadcast has its own score and
-    // clock right there), so it carries one more stat.
-    const over = el.classList.contains("over");
-    const two = pbp.hockey ? [pick("Shots"), pick("Faceoff %"), over ? pick("Hits") : null] : [pick("Field goal %"), pick("Rebounds"), over ? pick("Turnovers") : null];
-    const short = { "Shots": "shots", "Faceoff %": "faceoffs", "Hits": "hits", "Field goal %": "FG", "Rebounds": "reb", "Turnovers": "TO" };
-    const line = (k) => two.filter(Boolean).map((r) => r[k] + " " + short[r.label]).join(" · ");
-    set(".sb-team.away .sb-stat", has ? line("a") : "");
-    set(".sb-team.home .sb-stat", has ? line("b") : "");
-    el.classList.toggle("has-score", has);
-    el.classList.toggle("nostats", !has || !two.some(Boolean));
-  }
-  setInterval(() => { if (WATCH_RE.test(location.pathname)) updateScoreBar(); }, 1000);
-  setInterval(() => { if (scoreBarAt === "over") placeScoreBar(); }, 250);
 
   // ---- Skip the commercial break ----------------------------------------
   // SEG+ splices commercials into the stream and knows each break's start/end.
@@ -2767,7 +2625,6 @@
   // SEG+'s Speed button's spot holds a Chat button on live games.
   const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
   const MORE_ICON = '<svg viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="18.5" cy="12" r="1.9"/></svg>';
-  const GEAR = '<svg viewBox="0 0 24 24"><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2-1.6a.5.5 0 0 0 .1-.6l-1.9-3.3a.5.5 0 0 0-.6-.2l-2.4 1a7.3 7.3 0 0 0-1.7-1l-.4-2.6a.5.5 0 0 0-.5-.4h-3.8a.5.5 0 0 0-.5.4l-.4 2.6a7.3 7.3 0 0 0-1.7 1l-2.4-1a.5.5 0 0 0-.6.2L2.5 8.8a.5.5 0 0 0 .1.6l2 1.6a7.6 7.6 0 0 0 0 2l-2 1.6a.5.5 0 0 0-.1.6l1.9 3.3c.1.2.4.3.6.2l2.4-1c.5.4 1.1.7 1.7 1l.4 2.6c0 .2.2.4.5.4h3.8c.3 0 .5-.2.5-.4l.4-2.6c.6-.3 1.2-.6 1.7-1l2.4 1c.2.1.5 0 .6-.2l1.9-3.3a.5.5 0 0 0-.1-.6zM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg>';
   const CHAT_ICON = '<svg viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4.2 3.6A.5.5 0 0 1 5 19.2V16a2.5 2.5 0 0 1-1-2V5.5z"/></svg>';
   const ARROW = '<svg viewBox="0 0 24 24"><path d="M14.5 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const speedName = (x) => (x === 1 ? "Normal" : x + "x");
@@ -2838,9 +2695,7 @@
     if (id === "ob") return toggleChoices(ownBugOn);
     if (id === "gm") return [{ v: "open", t: "Show tonight's games", on: false }];
     if (id === "ch") return toggleChoices(chat.open);
-    if (id === "cu") return toggleChoices(catchupOn);
     if (id === "hr") return toggleChoices(highlightOn);
-    if (id === "sb") return [{ v: "above", t: "On", on: scoreBarAt === "above" }, { v: "off", t: "Off", on: scoreBarAt === "off" }];
     if (id === "go") {
       const c = [{ v: "0", t: "Start of Broadcast", on: false }, { v: "tip", t: "Start of Game", on: false }];
       if (isLiveNow()) c.push({ v: "-1", t: "Live", on: false });
@@ -2870,12 +2725,8 @@
       setTimeout(syncRadioDelay, 50);
     } else if (id === "wm") {
       setMode(c.v);
-    } else if (id === "cu") {
-      setCatchup(c.v === "on");
     } else if (id === "hr") {
       setHighlight(c.v === "on");
-    } else if (id === "sb") {
-      setScoreBar(c.v);
     } else if (id === "go") {
       closeSettings();
       doStart(c.v);
@@ -2910,7 +2761,7 @@
     const sub = w.querySelector(".st-sub");
     if (!setOpenRow) { sub.classList.remove("show"); sub.innerHTML = ""; return; }
     const choices = settingsChoices(setOpenRow);
-    const head = { q: "Quality", s: "Speed", a: feedsAreVideo(audioFeeds()) ? "Video feed" : "Audio", wm: "Skip commercials", go: "Jump to", sb: "Score bar above video", qc: "Blur and lower volume", cu: "Catch up", hr: "Play highlights", bs: "Show stats", sp: "Hide scores", gm: "Utah tonight", ch: "Chat", xs: "Extra stats", ob: "Score bug" }[setOpenRow];
+    const head = { q: "Quality", s: "Speed", a: feedsAreVideo(audioFeeds()) ? "Video feed" : "Audio", wm: "Skip commercials", go: "Jump to", qc: "Blur and lower volume", hr: "Play highlights", bs: "Show stats", sp: "Hide scores", gm: "Utah tonight", ch: "Chat", xs: "Extra stats", ob: "Score bug" }[setOpenRow];
     sub.innerHTML = `<div class="st-head">${head}</div>` + choices.map((c) => {
       const waiting = setOpenRow === "q" && setConfirm && setConfirm.v === c.v;
       return `<button type="button" class="st-opt${c.on ? " on" : ""}${waiting ? " confirm" : ""}" data-v="${c.v}"><span class="st-ck">✓</span><span>${c.t}</span>` +
@@ -3192,8 +3043,6 @@
   const boolSetting = (key, dflt) => { try { const v = localStorage.getItem(key); return v == null ? dflt : v === "1"; } catch (e) { return dflt; } };
   const saveBool = (key, on) => { try { localStorage.setItem(key, on ? "1" : "0"); } catch (e) {} };
   let spoilerShield = boolSetting(SPOILER_KEY, false);
-  let catchupOn = boolSetting(CATCHUP_KEY, false);
-  catchupOn = false;   // the 1.3x speed-up is retired: Catch up now plays the highlights, then goes live
   let breakStatsOn = boolSetting(BREAKSTATS_KEY, true);
   let highlightOn = boolSetting(HIGHLIGHT_KEY, true);
   // The ⚙ menu's On/Off choice list for a toggle row.
@@ -3543,39 +3392,6 @@
   }
   setInterval(() => renderMarkers(false), 1000);
 
-  // ---- 3) Catch-up mode ---------------------------------------------------------
-  // Live only. While the viewer is well behind the live edge, hold 1.3x;
-  // inside ~10s of live, hand the speed back to normal. Uses the player's own
-  // speed control (the same one the ⚙ Speed row sets). Turning catch-up off
-  // always restores 1x if it was the one holding 1.3x.
-  let catchupFast = false;   // we currently hold the speed at 1.3x
-  function setCatchup(on) {
-    catchupOn = on;
-    saveBool(CATCHUP_KEY, on);
-    if (!on) catchupRestore();
-    updateCatchupButton();
-    confirmToast(on ? "Catch-up on: 1.3x while you're behind live" : "Catch-up off");
-  }
-  function catchupRestore() {
-    if (!catchupFast) return;
-    catchupFast = false;
-    try { bmPlayer().setPlaybackSpeed(1); } catch (e) {}
-  }
-  function catchupTick() {
-    if (!catchupOn || !WATCH_RE.test(location.pathname)) { catchupRestore(); return; }
-    const p = bmPlayer();
-    if (!p) return;
-    let live = false, behind = 0;
-    try { live = p.isLive(); behind = -p.getTimeShift(); } catch (e) { return; }
-    if (!live) { catchupRestore(); return; }
-    if (!catchupFast && behind > 30) {
-      try { p.setPlaybackSpeed(1.3); catchupFast = true; } catch (e) {}
-    } else if (catchupFast && behind <= 10) {
-      catchupRestore();
-    }
-  }
-  setInterval(catchupTick, 2500);
-
   // Control-bar buttons (catch-up + Utah games), next to the watch-mode picker.
   const CATCHUP_ICON = '<svg viewBox="0 0 24 24"><path d="M4 5.5v13a1 1 0 0 0 1.5.86L11 12.86a1 1 0 0 0 0-1.72L5.5 4.64A1 1 0 0 0 4 5.5z"/><path d="M13 5.5v13a1 1 0 0 0 1.5.86l5.5-6.5a1 1 0 0 0 0-1.72l-5.5-6.5A1 1 0 0 0 13 5.5z"/></svg>';
   const GAMES_ICON = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3.8 9.2h16.4M3.8 14.8h16.4M12 3.5a13.5 13.5 0 0 1 0 17M12 3.5a13.5 13.5 0 0 0 0 17" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
@@ -3687,23 +3503,6 @@
     if (type === "pre") return `${base} · ${new Date(r.date).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
     const ab = (c) => (c && c.team && c.team.abbreviation) || "";
     return `${base} · ${ab(r.mine)} ${r.mine.score ?? ""} – ${ab(r.opp)} ${r.opp ? r.opp.score ?? "" : ""} · ${(st.type && st.type.shortDetail) || ""}`;
-  }
-  // The other Utah game as a small score bug (away team first), for the break panel.
-  const SHOW_OTHER_IN_PANEL = false;
-  function otherGameBugHtml(r) {
-    const st = r.ev.status || {};
-    const type = (st.type && st.type.state) || "pre";
-    const away = r.mine.homeAway === "home" ? r.opp : r.mine;
-    const home = r.mine.homeAway === "home" ? r.mine : r.opp;
-    const ab = (c) => (c && c.team && (c.team.abbreviation || c.team.displayName)) || "";
-    const sc = (c) => (type === "pre" || !c ? "" : `<b class="bs-score">${escHtml(c.score ?? "")}</b>`);
-    const ca = teamColor(away && away.team), ch = teamColor(home && home.team);
-    const vars = (ca ? `--bs-away:${ca};` : "") + (ch ? `--bs-home:${ch};` : "");
-    const status = type === "pre"
-      ? new Date(r.date).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
-      : (st.type && st.type.shortDetail) || (type === "post" ? "Final" : "Live");
-    return `<div class="bs-score-line bs-mini" style="${vars}"><span>${escHtml(ab(away))} ${sc(away)}</span><span class="bs-at">@</span><span>${sc(home)} ${escHtml(ab(home))}</span></div>` +
-      `<div class="bs-status">${escHtml(status)}</div>`;
   }
   function gameRowHtml(r) {
     const mine = r.mine.team || {}, opp = r.opp ? r.opp.team || {} : {};
@@ -3844,17 +3643,6 @@
     return { now, span };
   }
 
-  // The other Utah game's latest plays, for the ticker (refreshed ≤ every 30s).
-  const otherPbp = { id: null, at: 0, lines: [] };
-  async function refreshOtherPbp(id, sport) {
-    if (otherPbp.id === id && Date.now() - otherPbp.at < 30000) return;
-    otherPbp.id = id; otherPbp.at = Date.now();
-    try {
-      const r = await fetch(`https://site.api.espn.com/apis/site/v2/sports/${sport}/summary?event=${id}`);
-      const j = await r.json();
-      otherPbp.lines = (j.plays || []).filter((pl) => pl.wallclock).slice(-3).map((pl) => shortPlayText(pl)).filter(Boolean);
-    } catch (e) { otherPbp.lines = []; }
-  }
   // Score + status of the game being watched, from the summary ensurePbp got.
   // ---- The game as it stood at the moment on screen ---------------------------
   // ESPN's box score is the present. When the picture is behind (a replay, or
@@ -4130,14 +3918,11 @@
     el.classList.toggle("with-bug", !!compact && ownBugOn);
     el.classList.toggle("with-stats", !!compact && overlayPinned);
     if (compact) placeCompactStats(el);
-    fetchUtahGames();                       // keep tonight's other game warm (30s cache inside)
-    const other = gamesCache.rows.find((r) => (r.league === "NHL") !== !!pbp.hockey) || null;
-    if (other) refreshOtherPbp(other.ev.id, other.sport);
     const sl = summaryScoreLine();
     const rows = summaryStatRows();
     const tc = summaryTeamColors();
     const sig = [sl ? sl.awayScore + ":" + sl.homeScore + ":" + sl.detail : "noscore",
-      spoilerShield ? "sp" : "", other ? other.ev.id : "", otherPbp.lines.join("~"),
+      spoilerShield ? "sp" : "",
       tc.awayBar + "/" + tc.homeBar,
       rows.map((r) => r.a + "/" + r.b).join(",")].join("|");
     if (sig === bsSig) return;
@@ -4162,20 +3947,6 @@
       }
     } else {
       html += '<div class="bs-status">Stats are on their way…</div>';
-    }
-    // The other Utah game (score and ticker) is cut from this panel: the games
-    // button already shows it, one tap away.
-    if (SHOW_OTHER_IN_PANEL && other) {
-      html += '<div class="bs-other"><div class="bs-other-head">Also tonight · ' + other.league + "</div>";
-      if (spoilerShield) {
-        html += '<div class="bs-status">Scores hidden by the spoiler shield</div>';
-      } else {
-        html += otherGameBugHtml(other);
-        if (otherPbp.id === other.ev.id && otherPbp.lines.length) {
-          html += '<ul class="bs-ticker">' + otherPbp.lines.map((l) => `<li>${escHtml(l)}</li>`).join("") + "</ul>";
-        }
-      }
-      html += "</div>";
     }
     // Team colours for the score band (see "Score band" in content.css).
     el.style.setProperty("--bs-away", tc.awayBar || "transparent");
@@ -4300,29 +4071,6 @@
   function stopReel() {
     reel.running = false; reel.idx = null; reel.token++;
     updateCatchupButton(); renderHlStrip(true);
-  }
-  async function playReel(list, thenLive) {
-    const p = bmPlayer();
-    if (!p || !list.length) return;
-    const my = ++reel.token;
-    let back = null, live = false;
-    try { live = p.isLive(); } catch (e) {}
-    try { back = epochNow(); } catch (e) {}
-    reel.running = true; updateCatchupButton();
-    for (const i of list) {
-      if (reel.token !== my) return;
-      const g = pbp.goals[i];
-      const e = g ? goalEpoch(g) : null;
-      if (e == null || !(await softSeek(e - clipLead(g)))) continue;
-      if (reel.token !== my) return;
-      reel.idx = i; hl.shown.add(i); renderHlStrip(true);
-      try { p.play(); } catch (err) {}
-      await sleep(clipLen(g) * 1000);
-    }
-    if (reel.token !== my) return;
-    reel.running = false; reel.idx = null;
-    updateCatchupButton(); renderHlStrip(true);
-    if (live && thenLive) await softJump(goLiveNow); else if (back != null) await softSeek(back);
   }
   // Catch up is a switch. On: jump to the next highlight after where you are,
   // play it, jump to the one after, and so on (highlights only, like a turbo
@@ -4703,7 +4451,7 @@
     setTimeout(() => {
       scheduled = false;
       if (!alive()) return;
-      for (const fn of [installGuard, decorateCards, decorateWatchPage, runPendingStart, decorateRecords, dismissStillWatching, decorateReplayFilter]) {
+      for (const fn of [installGuard, decorateCards, decorateWatchPage, runPendingStart, dismissStillWatching, decorateReplayFilter]) {
         try { fn(); } catch (e) {}  // one failing step never blocks the others
       }
     }, 60);
