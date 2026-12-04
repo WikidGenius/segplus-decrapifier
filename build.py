@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Builds the Chrome and Firefox packages into dist/.
+"""Builds the Chrome, Firefox and Safari packages into dist/.
 
     python3 build.py
 
 Outputs:
   dist/chrome/                      unpacked Chrome extension (Load unpacked)
   dist/firefox/                     unpacked Firefox add-on
+  dist/safari/                      folder for xcrun safari-web-extension-converter (see SAFARI.md)
   dist/JazzPlusRedo-Chrome.zip
   dist/JazzPlusRedo-Firefox.zip
 """
@@ -64,7 +65,9 @@ def public_js() -> str:
     return js
 
 
-def manifest(firefox: bool) -> dict:
+def manifest(target: str) -> dict:
+    firefox = target == "firefox"
+    safari = target == "safari"
     m = {
         "manifest_version": 3,
         # Display name only: NAME and the dist folder/zip names stay
@@ -78,13 +81,22 @@ def manifest(firefox: bool) -> dict:
         ),
         # SEG+'s preview pictures for replays live on its video server.
         "host_permissions": MATCHES + [PREVIEW_HOST],
-        "background": {"scripts": ["slate-bg.js"]} if firefox else {"service_worker": "slate-bg.js"},
+        # Safari (like Firefox) gets a non-persistent background page, not a
+        # service worker: a page has a real DOM canvas to fall back on, and iOS
+        # is more reliable at waking it up.
+        "background": {"scripts": ["slate-bg.js"]} if (firefox or safari) else {"service_worker": "slate-bg.js"},
         "content_scripts": [
             {"matches": MATCHES, "css": ["style.css"], "run_at": "document_start"},
             {"matches": MATCHES, "js": ["slate-relay.js"], "run_at": "document_start"},
             {"matches": MATCHES, "js": ["extras.js"], "run_at": "document_idle", "world": "MAIN"},
         ],
     }
+    if safari:
+        # Fallback for Safari versions that ignore "world": "MAIN" in the
+        # manifest: main-loader.js adds extras.js to the page as a script tag
+        # if it isn't already running.
+        m["content_scripts"].append({"matches": MATCHES, "js": ["main-loader.js"], "run_at": "document_idle"})
+        m["web_accessible_resources"] = [{"resources": ["extras.js"], "matches": MATCHES}]
     if firefox:
         m["browser_specific_settings"] = {"gecko": {
             "id": "jazzplusredo@unofficial",
@@ -99,10 +111,16 @@ def build(target: str) -> pathlib.Path:
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
     (out / "style.css").write_text(make_important((SRC / "content.css").read_text()))
-    (out / "extras.js").write_text("window.__segfixQuiet = true;\n" + public_js())
-    for f in ("slate-bg.js", "slate-relay.js"):
+    head = "window.__segfixQuiet = true;\n"
+    files = ["slate-bg.js", "slate-relay.js"]
+    if target == "safari":
+        # Tells main-loader.js that extras.js is already running in the page.
+        head += 'document.documentElement.setAttribute("data-segfix-main", "1");\n'
+        files.append("main-loader.js")
+    (out / "extras.js").write_text(head + public_js())
+    for f in files:
         shutil.copy(SRC / f, out / f)
-    (out / "manifest.json").write_text(json.dumps(manifest(target == "firefox"), indent=2) + "\n")
+    (out / "manifest.json").write_text(json.dumps(manifest(target), indent=2) + "\n")
     return out
 
 
@@ -117,11 +135,12 @@ def main():
     DIST.mkdir(exist_ok=True)
     chrome = build("chrome")
     firefox = build("firefox")
+    build("safari")
     # Chrome zip unzips to a folder you pick with "Load unpacked".
     zip_dir(chrome, DIST / "JazzPlusRedo-Chrome.zip", inner="JazzPlusRedo")
     # Firefox zip has the add-on files at the top level (the installer unzips it).
     zip_dir(firefox, DIST / "JazzPlusRedo-Firefox.zip")
-    print(f"Built v{VERSION}: dist/chrome, dist/firefox and both zips")
+    print(f"Built v{VERSION}: dist/chrome, dist/firefox, dist/safari and both zips")
 
 
 if __name__ == "__main__":
