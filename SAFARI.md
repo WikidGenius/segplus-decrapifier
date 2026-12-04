@@ -17,7 +17,8 @@ Safari-only differences:
 
 ## Install on iPad / iPhone (needs a Mac with Xcode)
 1. Clone the repo on the Mac and run python3 build.py.
-2. xcrun safari-web-extension-converter dist/safari --ios-only --app-name "SEG Decrapifier"
+2. xcrun safari-web-extension-converter dist/safari --app-name "SEG Decrapifier"
+   (one project with a Mac target and an iOS target; run the Mac one first)
 3. In Xcode, select each target (app and extension), Signing & Capabilities,
    set Team to your personal (free) team. Change the bundle identifier if
    Xcode says it's taken.

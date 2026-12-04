@@ -1950,64 +1950,230 @@ html.segfix-spoilers #segfix-breakstats .bs-score { filter: blur(7px); }
   opacity: 1;
 }
 
-/* --------------------------------------------------------------------------
-   Liquid Glass material, for browsers whose backdrop blur keeps up with
-   playing video (Safari, Chrome). Translucent team-tinted glass, a bright
-   top edge, big round corners. Firefox is deliberately not on this list:
-   blur over video stutters there, so it never matches the supports test
-   below in this form and keeps the solid --sf-glass surfaces above.
-   -------------------------------------------------------------------------- */
+/* ==========================================================================
+   Apple-native pass (Dec 2026). Replaces the earlier Liquid Glass restyle.
+
+   Rules it follows, from Apple's Human Interface Guidelines:
+   - Glass is for things floating over the video. Over bright video it needs a
+     dimming layer behind it, or light text washes out (white ice did this).
+   - One accent. Team colour goes on the primary action, the selected item
+     and the score band, and nowhere else. Panel bodies stay neutral.
+   - Five type sizes (11, 13, 15, 17, 22) plus the big score. Sentence case.
+   - Touch targets are 44px or taller.
+   - Reduce Transparency, Increase Contrast and Reduce Motion are honoured.
+
+   Part 1 works everywhere and uses a solid surface (Firefox, and anyone with
+   Reduce Transparency on). Part 2 swaps the surface for glass where the
+   browser can blur behind an element.
+   ========================================================================== */
+html {
+  --ap-font: -apple-system, system-ui, "Segoe UI", Roboto, sans-serif;
+  --ap-surface: rgba(28, 28, 30, 0.92);
+  --ap-line: rgba(255, 255, 255, 0.14);
+  --ap-label: #ffffff;
+  --ap-label2: rgba(255, 255, 255, 0.80);
+  --ap-label3: rgba(255, 255, 255, 0.55);
+  --ap-fill: rgba(255, 255, 255, 0.14);
+  --ap-accent: #8e6bff;                  /* default theme */
+  --ap-accent-hi: #a98bff;
+  --ap-accent-rgb: 142, 107, 255;
+  --ap-on-accent: #ffffff;
+}
+html.segfix-team-mammoth { --ap-accent: #6cace4; --ap-accent-hi: #96caf4; --ap-accent-rgb: 108, 172, 228; --ap-on-accent: #05090d; }
+html.segfix-team-jazz    { --ap-accent: #7a45a8; --ap-accent-hi: #9a6bc6; --ap-accent-rgb: 122, 69, 168;  --ap-on-accent: #ffffff; }
+
+/* ---- Part 1: surfaces ---------------------------------------------------- */
+html #segfix-breakstats, html #segfix-games, html #segfix-hlstrip, html #segfix-chooser .ch-card,
+html #segfix-settings .st-panel, html #segfix-settings .st-sub, html .segfix-mode .mode-menu, html #segfix-toast {
+  background: var(--ap-surface);
+  border: 0;
+  box-shadow: inset 0 0 0 0.5px var(--ap-line), 0 12px 40px rgba(0, 0, 0, 0.30), 0 2px 6px rgba(0, 0, 0, 0.18);
+  border-radius: 28px;
+  color: var(--ap-label);
+  overflow: hidden;
+}
+html #segfix-settings .st-panel, html #segfix-settings .st-sub, html .segfix-mode .mode-menu { border-radius: 22px; padding: 6px; }
+html #segfix-toast { border-radius: 999px; font: 600 17px/22px var(--ap-font); letter-spacing: 0; padding: 14px 24px; }
+html #segfix-hlstrip { border-radius: 34px; padding-bottom: 10px; }
+html #segfix-chooser .ch-top { background: none; }
+
+/* ---- Headers: sentence case, secondary label ---------------------------- */
+html #segfix-breakstats .bs-head, html #segfix-breakstats .bs-other-head, html #segfix-games .gm-head, html #segfix-hlstrip .hl-head,
+html #segfix-chooser .ch-eyebrow, html #segfix-settings .st-head, html .segfix-mode .mode-head {
+  text-transform: none; letter-spacing: 0; font: 600 13px/16px var(--ap-font); color: var(--ap-label2);
+}
+
+/* ---- Break stats -------------------------------------------------------- */
+/* Score band: each team's colour washes in from its own side (content.js sets
+   --bs-away / --bs-home on the panel). */
+html #segfix-breakstats .bs-score-line {
+  font: 800 34px/38px var(--ap-font); letter-spacing: -0.02em;
+  display: flex; justify-content: space-between; align-items: baseline;
+  margin: 8px -40px 4px; padding: 12px 40px;
+  background: linear-gradient(90deg, var(--bs-away, transparent), transparent 46%, transparent 54%, var(--bs-home, transparent));
+}
+html #segfix-breakstats .bs-score-line b { color: var(--ap-label); font-weight: 800; font-variant-numeric: tabular-nums; }
+html #segfix-breakstats .bs-at { color: var(--ap-label3); font-size: 13px; }
+html #segfix-breakstats .bs-status { font: 400 13px/18px var(--ap-font); color: var(--ap-label2); text-align: center; }
+html #segfix-breakstats .bs-ticker li { font: 400 13px/18px var(--ap-font); color: var(--ap-label2); }
+html #segfix-breakstats .bs-srow { font: 400 15px/20px var(--ap-font); }
+html #segfix-breakstats .bs-srow .bs-sa, html #segfix-breakstats .bs-srow .bs-sb { color: var(--ap-label); font-weight: 600; font-variant-numeric: tabular-nums; }
+html #segfix-breakstats .bs-srow .bs-sl { color: var(--ap-label2); font-size: 13px; }
+html #segfix-breakstats .bs-bars { height: 5px; border-radius: 3px; background: var(--ap-fill); }
+html #segfix-breakstats .bs-stats, html #segfix-breakstats .bs-other { border-color: var(--ap-line); }
+html #segfix-breakstats .bs-other-line { font: 600 15px/20px var(--ap-font); }
+
+/* ---- Utah games --------------------------------------------------------- */
+html #segfix-games .gm-row { min-height: 44px; border-radius: 14px; }
+html #segfix-games .gm-league { color: var(--ap-label2); font: 600 11px/13px var(--ap-font); letter-spacing: 0; }
+html #segfix-games .gm-teams { font: 600 15px/20px var(--ap-font); color: var(--ap-label); }
+html #segfix-games .gm-status { font: 400 13px/16px var(--ap-font); color: var(--ap-label2); }
+html #segfix-games .gm-close { width: 30px; height: 30px; border-radius: 50%; background: var(--ap-fill); color: var(--ap-label2); }
+
+/* ---- Highlight chips: one tray, plain fills, the playing one tinted ------ */
+html #segfix-hlstrip .hl-chip {
+  min-height: 44px; padding: 7px 16px; border-radius: 22px; background: var(--ap-fill); border: 0;
+  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.25); -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+html #segfix-hlstrip .hl-chip b { font: 600 15px/20px var(--ap-font); color: var(--ap-label); }
+html #segfix-hlstrip .hl-chip .hl-kind { color: var(--ap-label2); font: 600 11px/13px var(--ap-font); letter-spacing: 0; text-transform: none; }
+html #segfix-hlstrip .hl-chip span { font: 400 13px/16px var(--ap-font); color: var(--ap-label2); }
+html #segfix-hlstrip .hl-chip.seen { opacity: 1; }
+html #segfix-hlstrip .hl-chip.seen b { color: var(--ap-label2); }
+html #segfix-hlstrip .hl-chip.on {
+  background: linear-gradient(180deg, var(--ap-accent-hi), var(--ap-accent));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 4px 14px rgba(var(--ap-accent-rgb), 0.35);
+}
+html #segfix-hlstrip .hl-chip.on b, html #segfix-hlstrip .hl-chip.on span, html #segfix-hlstrip .hl-chip.on .hl-kind { color: var(--ap-on-accent); text-shadow: none; }
+
+/* ---- Skip buttons: the commercial skip is the one tinted control --------- */
+html .segfix-skipbtn.main, html .segfix-skipbtn.ht {
+  border: 0; border-radius: 999px; min-height: 54px; padding: 0 24px;
+  font: 600 17px/22px var(--ap-font); letter-spacing: 0; text-shadow: none;
+}
+html .segfix-skipbtn.main {
+  background: linear-gradient(180deg, var(--ap-accent-hi), var(--ap-accent)); color: var(--ap-on-accent);
+  box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.6), 0 10px 30px rgba(0, 0, 0, 0.28);
+}
+html .segfix-skipbtn.main *, html .segfix-skipbtn.ht * { text-shadow: none; }
+html .segfix-skipbtn.main svg { color: var(--ap-on-accent); }
+html .segfix-skipbtn.main .left {
+  background: rgba(0, 0, 0, 0.16); color: var(--ap-on-accent); border-radius: 999px;
+  font: 600 13px/16px var(--ap-font); font-variant-numeric: tabular-nums;
+}
+/* Neutral: the intermission button while a commercial skip is also showing,
+   and the main button when it is only a label. */
+html .segfix-skipbtn.ht, html .segfix-skipbtn.main.muted {
+  background: var(--ap-surface); color: var(--ap-label);
+  box-shadow: inset 0 0 0 0.5px var(--ap-line), 0 10px 30px rgba(0, 0, 0, 0.28);
+}
+html .segfix-skipbtn.ht svg, html .segfix-skipbtn.main.muted svg { color: var(--ap-label); }
+/* During an intermission the intermission button is the primary action. */
+html #segfix-skipbox.halftime .segfix-skipbtn.ht {
+  background: linear-gradient(180deg, var(--ap-accent-hi), var(--ap-accent)); color: var(--ap-on-accent);
+  box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.6), 0 10px 30px rgba(0, 0, 0, 0.28);
+}
+html #segfix-skipbox.halftime .segfix-skipbtn.ht svg { color: var(--ap-on-accent); }
+html #segfix-skipbox.halftime .segfix-skipbtn.ht .segfix-key { background: rgba(0, 0, 0, 0.16); color: var(--ap-on-accent); }
+html .segfix-skipbtn .segfix-key { background: var(--ap-fill); border: 0; color: var(--ap-label2); border-radius: 6px; font: 600 11px/13px var(--ap-font); }
+
+/* ---- Start chooser ------------------------------------------------------ */
+html #segfix-chooser .ch-h { font: 700 22px/26px var(--ap-font); letter-spacing: 0; }
+html #segfix-chooser .ch-opt { min-height: 60px; border-radius: 16px; }
+html #segfix-chooser .ch-opt .t { font: 600 17px/22px var(--ap-font); letter-spacing: 0; }
+html #segfix-chooser .ch-opt .s { font: 400 13px/16px var(--ap-font); color: var(--ap-label2); }
+html #segfix-chooser .ch-opt.sel { background: var(--ap-fill); }
+html #segfix-chooser .ch-opt.sel::after { display: none; }
+html #segfix-chooser .ch-opt.sel .ic { color: var(--ap-accent-hi); }
+html #segfix-chooser .ch-team .nm { font: 600 17px/22px var(--ap-font); }
+html #segfix-chooser .ch-continue { font: 400 15px/20px var(--ap-font); color: var(--ap-accent-hi); min-height: 44px; }
+
+/* ---- Settings menu and watch-mode menu: plain menu rows ------------------ */
+html #segfix-settings .st-row, html #segfix-settings .st-opt, html .segfix-mode .mode-opt {
+  min-height: 44px; box-sizing: border-box; border-radius: 14px; font: 400 15px/20px var(--ap-font); color: var(--ap-label); letter-spacing: 0;
+}
+html #segfix-settings .st-row, html #segfix-settings .st-opt { padding: 0 12px 0 10px; }
+html #segfix-settings .st-panel { width: 250px; }
+html #segfix-settings .st-name { font-weight: 400; }
+html #segfix-settings .st-val { color: var(--ap-label2); font-weight: 400; }
+html #segfix-settings .st-arrow { color: var(--ap-label3); }
+html #segfix-settings .st-row.open, html .segfix-mode .mode-opt.active { background: var(--ap-fill); }
+html #segfix-settings .st-opt.on { font-weight: 600; }
+html #segfix-settings .st-ck, html .segfix-mode .mode-opt .ck { color: var(--ap-accent-hi); font-size: 15px; }
+html .segfix-mode .mode-opt.active::after { display: none; }
+html .segfix-mode .mode-opt .t { font: 600 15px/20px var(--ap-font); letter-spacing: 0; }
+html .segfix-mode .mode-opt .s { font: 400 13px/16px var(--ap-font); color: var(--ap-label2); }
+html .segfix-mode .mode-opt.active .oi, html .segfix-mode.on .mi { color: var(--ap-accent-hi); }
+html #segfix-settings .st-sync { font: 400 13px/16px var(--ap-font); color: var(--ap-label2); }
+
+/* ---- Control bar buttons: capsules, tall enough to tap ------------------- */
+html #segfix-catchupbtn, html #segfix-gamesbtn, html .segfix-mode.in-bar .mode-trigger, html .segfix-mode .mode-trigger {
+  height: 36px; padding: 0 14px; border-radius: 999px; border: 0;
+  background: rgba(0, 0, 0, 0.40); box-shadow: inset 0 0 0 0.5px var(--ap-line);
+  color: var(--ap-label); font: 600 13px/16px var(--ap-font); letter-spacing: 0;
+}
+html #segfix-catchupbtn.on { color: var(--ap-on-accent); background: linear-gradient(180deg, var(--ap-accent-hi), var(--ap-accent)); }
+html #segfix-settings .st-gear { width: 36px; height: 36px; border-radius: 50%; }
+html #segfix-catchupbtn:active, html #segfix-gamesbtn:active, html .segfix-mode .mode-trigger:active,
+html #segfix-hlstrip .hl-chip:active, html .segfix-skipbtn:active { transform: scale(0.97); }
+
+/* Bigger targets and no keyboard hints when the pointer is a finger. */
+@media (pointer: coarse) {
+  html #segfix-catchupbtn, html #segfix-gamesbtn, html .segfix-mode .mode-trigger { height: 44px; padding: 0 16px; font-size: 15px; }
+  html #segfix-settings .st-gear { width: 44px; height: 44px; }
+  html #segfix-chooser .ch-opt .k, html .segfix-skipbtn .segfix-key { display: none; }
+}
+
+/* Keyboard focus. */
+html [id^="segfix-"] button:focus-visible, html .segfix-skipbtn:focus-visible, html .segfix-mode button:focus-visible, html #segfix-games .gm-row:focus-visible {
+  outline: 3px solid var(--ap-accent-hi); outline-offset: 2px;
+}
+
+/* ---- Part 2: glass, where the browser can blur behind an element --------- */
 @supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
-  #segfix-breakstats,
-  #segfix-hlstrip,
-  #segfix-games,
-  .segfix-mode .mode-menu,
-  #segfix-settings .st-panel,
-  #segfix-settings .st-sub {
-    background: linear-gradient(135deg, rgba(var(--sf-accent-rgb), 0.18), rgba(var(--sf-accent-rgb), 0.05) 55%, rgba(255, 255, 255, 0.04)), var(--sf-glass-clear);
-    -webkit-backdrop-filter: blur(20px) saturate(1.6);
-    backdrop-filter: blur(20px) saturate(1.6);
-    border-color: rgba(255, 255, 255, 0.18);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 16px 44px rgba(0, 0, 0, 0.45);
-    border-radius: 20px;
+  /* Clear glass with the dimming built in: brightness() darkens the video
+     behind the panel so white text stays readable over white ice. */
+  html #segfix-breakstats, html #segfix-games, html #segfix-hlstrip, html #segfix-chooser .ch-card,
+  html #segfix-settings .st-panel, html #segfix-settings .st-sub, html .segfix-mode .mode-menu, html #segfix-toast, html .segfix-skipbtn.ht, html .segfix-skipbtn.main.muted {
+    background:
+      linear-gradient(145deg, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0.03) 26%, rgba(255, 255, 255, 0) 60%, rgba(255, 255, 255, 0.06) 100%),
+      rgba(8, 12, 18, 0.30);
+    -webkit-backdrop-filter: blur(16px) saturate(1.8) brightness(0.52);
+    backdrop-filter: blur(16px) saturate(1.8) brightness(0.52);
+    box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.55), inset 0 -1px 0.5px rgba(255, 255, 255, 0.14), inset 0 0 0 0.5px rgba(255, 255, 255, 0.22),
+      0 12px 40px rgba(0, 0, 0, 0.30), 0 2px 6px rgba(0, 0, 0, 0.18);
   }
-  #segfix-chooser .ch-card {
-    background: linear-gradient(135deg, rgba(var(--sf-accent-rgb), 0.14), rgba(var(--sf-accent-rgb), 0.04) 55%), rgba(20, 14, 34, 0.66);
-    -webkit-backdrop-filter: blur(20px) saturate(1.6);
-    backdrop-filter: blur(20px) saturate(1.6);
-    border-color: rgba(255, 255, 255, 0.18);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 24px 64px rgba(0, 0, 0, 0.5);
-    border-radius: 24px;
+  html [id^="segfix-"], html .segfix-mode { text-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); }
+  /* Tinted glass for the primary action. */
+  html .segfix-skipbtn.main:not(.muted), html #segfix-skipbox.halftime .segfix-skipbtn.ht {
+    background: linear-gradient(180deg, rgba(var(--ap-accent-rgb), 0.70), rgba(var(--ap-accent-rgb), 0.86));
+    -webkit-backdrop-filter: blur(14px) saturate(1.9); backdrop-filter: blur(14px) saturate(1.9);
+    box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.75), inset 0 0 0 0.5px rgba(255, 255, 255, 0.35), 0 10px 30px rgba(0, 0, 0, 0.28);
   }
-  #segfix-toast {
-    background: linear-gradient(135deg, rgba(var(--sf-accent-rgb), 0.18), rgba(var(--sf-accent-rgb), 0.05) 55%), var(--sf-glass-clear);
-    -webkit-backdrop-filter: blur(20px) saturate(1.6);
-    backdrop-filter: blur(20px) saturate(1.6);
-    border-color: rgba(255, 255, 255, 0.18);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 10px 40px rgba(0, 0, 0, 0.45), 0 0 40px rgba(var(--sf-accent-rgb), 0.35);
+  html #segfix-catchupbtn, html #segfix-gamesbtn, html .segfix-mode .mode-trigger, html #segfix-settings .st-gear {
+    background: rgba(8, 12, 18, 0.28);
+    -webkit-backdrop-filter: blur(14px) saturate(1.8) brightness(0.6); backdrop-filter: blur(14px) saturate(1.8) brightness(0.6);
+    box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.45), inset 0 0 0 0.5px rgba(255, 255, 255, 0.2);
   }
-  #segfix-catchupbtn,
-  #segfix-gamesbtn,
-  .segfix-mode .mode-trigger {
-    background: rgba(255, 255, 255, 0.08);
-    -webkit-backdrop-filter: blur(20px) saturate(1.6);
-    backdrop-filter: blur(20px) saturate(1.6);
-    border-color: rgba(255, 255, 255, 0.18);
-    border-radius: 999px;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
-    transition: color 0.15s, background-color 0.15s, border-color 0.15s, transform 0.12s ease;
+  html #segfix-catchupbtn.on { background: linear-gradient(180deg, rgba(var(--ap-accent-rgb), 0.70), rgba(var(--ap-accent-rgb), 0.86)); }
+}
+
+/* ---- Accessibility settings (these come last so they win) ---------------- */
+@media (prefers-reduced-transparency: reduce) {
+  html #segfix-breakstats, html #segfix-games, html #segfix-hlstrip, html #segfix-chooser .ch-card,
+  html #segfix-settings .st-panel, html #segfix-settings .st-sub, html .segfix-mode .mode-menu, html #segfix-toast, html .segfix-skipbtn.ht {
+    background: #1c1c1e; -webkit-backdrop-filter: none; backdrop-filter: none;
   }
-  #segfix-catchupbtn:active,
-  #segfix-gamesbtn:active,
-  .segfix-mode .mode-trigger:active { transform: scale(0.97); }
-  #segfix-hlstrip .hl-chip {
-    background: rgba(255, 255, 255, 0.09);
-    -webkit-backdrop-filter: blur(12px) saturate(1.5);
-    backdrop-filter: blur(12px) saturate(1.5);
-    border-color: rgba(255, 255, 255, 0.18);
-    border-radius: 14px;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
-    transition: background-color 0.15s, border-color 0.15s, transform 0.12s ease;
+  html .segfix-skipbtn.main:not(.muted), html #segfix-skipbox.halftime .segfix-skipbtn.ht, html #segfix-catchupbtn.on { background: var(--ap-accent); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  html #segfix-catchupbtn, html #segfix-gamesbtn, html .segfix-mode .mode-trigger, html #segfix-settings .st-gear { background: #2c2c2e; -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+@media (prefers-contrast: more) {
+  html { --ap-label2: #ffffff; --ap-label3: rgba(255, 255, 255, 0.85); --ap-line: rgba(255, 255, 255, 0.6); --ap-fill: rgba(255, 255, 255, 0.24); }
+  html #segfix-breakstats, html #segfix-games, html #segfix-hlstrip, html #segfix-chooser .ch-card,
+  html #segfix-settings .st-panel, html #segfix-settings .st-sub, html .segfix-mode .mode-menu, html #segfix-toast, html .segfix-skipbtn.ht {
+    background: #000000; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: inset 0 0 0 1.5px #ffffff;
   }
-  #segfix-hlstrip .hl-chip:active { transform: scale(0.97); }
+}
+@media (prefers-reduced-motion: reduce) {
+  html [id^="segfix-"], html [id^="segfix-"] *, html .segfix-skipbtn, html .segfix-mode, html .segfix-mode * { transition: none; animation: none; }
 }

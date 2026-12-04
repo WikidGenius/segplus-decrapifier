@@ -3380,6 +3380,9 @@
       }
       html += "</div>";
     }
+    // Team colours for the score band (see "Score band" in content.css).
+    el.style.setProperty("--bs-away", tc.awayBar ? "color-mix(in srgb, " + tc.awayBar + " 42%, transparent)" : "transparent");
+    el.style.setProperty("--bs-home", tc.homeBar ? "color-mix(in srgb, " + tc.homeBar + " 42%, transparent)" : "transparent");
     el.querySelector(".bs-body").innerHTML = html;
   }
 
