@@ -392,33 +392,44 @@
     const card = btn.closest(".schedule-tile-preview, .schedule-tile, tr, [class*='tile']") || btn.parentElement;
     return /\b\d{1,2}:\d{2}\s?[AP]M\b/i.test((card && card.textContent) || "");
   }
-  // From the toolbar menu: SEG+ opened with #segfix-live-mammoth / -jazz.
-  // Find that team's live game on the page and open it at live.
-  (async function openLiveFromMenu() {
-    const m = /^#segfix-live-(mammoth|jazz)$/.exec(location.hash);
+  // Straight into a game. The toolbar menu opens SEG+ with
+  // #segfix-live-mammoth (or -jazz); the "Utah tonight" panel uses
+  // #segfix-open-jazz-<opponent>. Find that game's card here and open it:
+  // "live" wants the live game, "open" takes the live one if there is one and
+  // otherwise the newest recording of that matchup.
+  (async function openGameFromLink() {
+    const m = /^#segfix-(live|open)-(mammoth|jazz)(?:-(.+))?$/.exec(location.hash);
     if (!m) return;
     try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {}
-    const team = m[1] === "mammoth" ? /Mammoth/i : /Jazz/i;
-    const leafLive = (el) => [...el.querySelectorAll("div, span, p")].some((t) => t.children.length === 0 && t.textContent.trim().toUpperCase() === "LIVE");
+    const team = m[2] === "mammoth" ? /Mammoth/i : /Jazz/i;
+    let opp = "";
+    try { opp = decodeURIComponent(m[3] || "").toLowerCase(); } catch (e) {}
+    const CARD = ".schedule-tile-preview, .schedule-tile, tr, [class*='tile']";
+    const textOf = (el) => (el && el.textContent) || "";
+    const fits = (el) => team.test(textOf(el)) && (!opp || textOf(el).toLowerCase().includes(opp));
+    const leafLive = (el) => [...el.querySelectorAll("div, span, p")].some((x) => x.children.length === 0 && x.textContent.trim().toUpperCase() === "LIVE");
     let opened = false;
     for (let i = 0; i < 40; i++) {                          // up to 20s for the page to fill in
       await sleep(500);
       if (WATCH_RE.test(location.pathname)) return;         // already in the player
-      const btn = [...document.querySelectorAll("button")].find((b) =>
-        START_LABELS.test(b.textContent.trim()) && !b.closest(".segfix-starts") && cardIsLive(b) &&
-        team.test((b.closest(".schedule-tile-preview, .schedule-tile, tr, [class*='tile']") || b.parentElement).textContent || ""));
-      if (btn) {
-        try { sessionStorage.setItem(PENDING_KEY, JSON.stringify({ sp: "-1", t: Date.now(), hockey: m[1] === "mammoth" })); } catch (e) {}
-        btn.click();
+      const btns = [...document.querySelectorAll("button")].filter((b) =>
+        START_LABELS.test(b.textContent.trim()) && !b.closest(".segfix-starts") && fits(b.closest(CARD) || b.parentElement));
+      const liveBtn = btns.find((b) => cardIsLive(b));
+      const anyBtn = m[1] === "open" && i >= 6 ? btns.find((b) => !cardIsUpcoming(b)) : null;
+      if (liveBtn) {
+        try { sessionStorage.setItem(PENDING_KEY, JSON.stringify({ sp: "-1", t: Date.now(), hockey: m[2] === "mammoth" })); } catch (e) {}
+        liveBtn.click();
         return;
       }
-      // No Watch button showing yet: open the live card so it appears.
-      if (!opened) {
-        const tile = [...document.querySelectorAll(".schedule-tile, [class*='tile']")].find((el) => team.test(el.textContent || "") && leafLive(el) && el.querySelectorAll("[class*='tile']").length < 3);
+      if (anyBtn) { anyBtn.click(); return; }               // a recording: the start chooser takes it from there
+      // No Watch button showing yet: open the card so it appears.
+      if (!opened && i >= 2) {
+        const tiles = [...document.querySelectorAll(".schedule-tile, [class*='tile']")].filter((el) => fits(el) && el.querySelectorAll("[class*='tile']").length < 3);
+        const tile = tiles.find(leafLive) || (m[1] === "open" ? tiles.find((el) => !/\b\d{1,2}:\d{2}\s?[AP]M\b/i.test(textOf(el))) : null);
         if (tile) { opened = true; tile.click(); }
       }
     }
-    toast("Couldn't find the live game here");
+    toast(m[1] === "live" ? "Couldn't find the live game here" : "Couldn't find that game here");
   })();
 
   // Is this card for a game that's live right now? (it shows a LIVE badge)
@@ -3478,7 +3489,7 @@
     const b = document.getElementById("segfix-catchupbtn");
     if (!b) return;
     b.classList.toggle("on", reel.running);
-    b.title = reel.running ? "Playing highlights. Click to stop and go live." : "Catch up: play every highlight, then jump to live";
+    b.title = reel.running ? "Catch up is on: highlights only. Click to keep watching from here." : "Catch up: jump from highlight to highlight";
     b.setAttribute("aria-pressed", String(reel.running));
   }
   function decorateCatchupButton() {
@@ -3579,7 +3590,14 @@
     const awayC = r.mine.homeAway === "home" ? col(r.opp) : col(r.mine);
     const homeC = r.mine.homeAway === "home" ? col(r.mine) : col(r.opp);
     const tile = (awayC ? `--gm-a:${awayC};` : "") + (homeC ? `--gm-b:${homeC};` : "");
-    return `<a class="gm-row" href="https://www.segplus.com" target="_blank" rel="noopener">` +
+    // Same tab, straight to that game (see openGameFromLink). A game that
+    // hasn't started has nothing to open, so it's not a link.
+    const key = /NHL/i.test(r.league) ? "mammoth" : "jazz";
+    // ...and neither is the game you're already watching.
+    const pre = (((r.ev && r.ev.status) || {}).type || {}).state === "pre" ||
+      (WATCH_RE.test(location.pathname) && pbp.sport && (r.league === "NHL") === !!pbp.hockey);
+    const href = "https://www.segplus.com/#segfix-open-" + key + "-" + encodeURIComponent(opp.shortDisplayName || opp.name || "");
+    return `<a class="gm-row"${pre ? "" : ` href="${escHtml(href)}"`}>` +
       `<span class="gm-league" style="${tile}">${r.league}</span>` +
       `<span class="gm-main"><span class="gm-teams">${matchup}</span>` +
       `<span class="gm-status">${gameStatusLine(r)}</span></span></a>`;
@@ -4097,12 +4115,50 @@
     updateCatchupButton(); renderHlStrip(true);
     if (live && thenLive) await softJump(goLiveNow); else if (back != null) await softSeek(back);
   }
+  // Catch up is a switch. On: jump to the next highlight after where you are,
+  // play it, jump to the one after, and so on (highlights only, like a turbo
+  // mode). Off: carry on watching from right there. On again: it picks up from
+  // the next highlight after that spot. After the last one a live game goes
+  // live, a recording just keeps playing.
   function catchUp() {
     stopFiller();
-    if (reel.running) { stopReel(); goLiveNow(); return; }       // second click: enough, take me live
-    const all = spoilerShield ? [] : pbp.goals.map((g, i) => i);
-    if (!all.length) { goLiveNow(); return; }
-    playReel(all, true);
+    if (reel.running) { stopReel(); return; }
+    turbo();
+  }
+  async function turbo() {
+    const p = bmPlayer();
+    if (!p) return;
+    const my = ++reel.token;
+    let live = false;
+    try { live = p.isLive(); } catch (e) {}
+    reel.running = true; updateCatchupButton();
+    let played = 0, ended = false;
+    while (reel.token === my) {
+      const now = epochNow();
+      if (now == null) { toast("Highlights aren't ready yet"); break; }
+      const order = spoilerShield ? [] : pbp.goals.map((g, i) => [goalEpoch(g), i]).filter((x) => x[0] != null).sort((a, b) => a[0] - b[0]);
+      const next = order.find((x) => x[0] > now + 1);          // the next moment still ahead
+      if (!next) { ended = true; break; }
+      const [e, i] = next;
+      const start = e - reelLead(), end = start + reelLen();
+      // Far enough ahead: jump to just before it. Already inside its lead-in: keep rolling.
+      if (start > now + 1 && !(await softSeek(start))) break;
+      if (reel.token !== my) return;
+      reel.idx = i; hl.shown.add(i); renderHlStrip(true); played++;
+      try { p.play(); } catch (err) {}
+      // Watch it through. If you scrub somewhere else meanwhile, carry on from there.
+      for (;;) {
+        await sleep(400);
+        if (reel.token !== my) return;
+        const at = epochNow();
+        if (at == null || at >= end || at < start - 5) break;
+      }
+    }
+    if (reel.token !== my) return;
+    reel.running = false; reel.idx = null;
+    updateCatchupButton(); renderHlStrip(true);
+    if (ended && live) await softJump(goLiveNow);
+    else if (ended) toast(played ? "That's every highlight" : "No highlights ahead of here");
   }
   function playHighlight(i, spanEnd) {
     const g = pbp.goals[i];
