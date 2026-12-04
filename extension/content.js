@@ -1586,6 +1586,19 @@
       // Hockey: ESPN stamps the faceoff that restarts play after each goal
       // (about 45s later). That is where the celebration and the broadcast's
       // replays end, so it is where the clip ends too.
+      // Basketball has no restart stamp, but the play logged just before a
+      // dunk is usually what set it up (the steal, the rebound). The clip
+      // starts there. (The stamp after is the other team's next shot, about
+      // 15s on, so it is no use as an ending.)
+      if (!m.hockey) {
+        const stamps = plays.filter((pl) => pl && pl.wallclock).map((pl) => Date.parse(pl.wallclock) / 1000).sort((a, b) => a - b);
+        for (const g of pbp.goals) {
+          if (g.w == null) continue;
+          let prev = null;
+          for (const s of stamps) { if (s <= g.w - 2) prev = s; else break; }
+          g.wPrev = prev;
+        }
+      }
       if (m.hockey) {
         const faceoffs = plays.filter((pl) => pl && pl.wallclock && pl.type && /face ?off/i.test(pl.type.text || "")).map((pl) => Date.parse(pl.wallclock) / 1000);
         for (const g of pbp.goals) { const f = g.w != null ? faceoffs.find((x) => x > g.w + 5) : null; g.wEnd = f != null ? f : null; }
@@ -4090,8 +4103,15 @@
   // How long one clip runs, from its start. A goal runs to the next faceoff
   // when ESPN has it (at least 20s, at most 75s: a commercial can sit between
   // a goal and the faceoff); anything else gets the fixed length.
+  // How far before the moment a clip starts. Basketball: 2s before the play
+  // that set it up, kept between 5s and 12s before the basket.
+  function clipLead(g) {
+    if (!pbp.hockey && g && g.w != null && g.wPrev != null) return Math.max(5, Math.min(12, g.w - g.wPrev + 2));
+    return reelLead();
+  }
   function clipLen(g) {
     if (pbp.hockey && g && g.wEnd != null) return reelLead() + Math.max(20 - reelLead(), Math.min(75 - reelLead(), g.wEnd - g.w - 1));
+    if (!pbp.hockey) return clipLead(g) + 6;             // the basket, then 6s for the reaction
     return reelLen();
   }
   function goLiveNow() {
@@ -4140,7 +4160,7 @@
       if (reel.token !== my) return;
       const g = pbp.goals[i];
       const e = g ? goalEpoch(g) : null;
-      if (e == null || !(await softSeek(e - reelLead()))) continue;
+      if (e == null || !(await softSeek(e - clipLead(g)))) continue;
       if (reel.token !== my) return;
       reel.idx = i; hl.shown.add(i); renderHlStrip(true);
       try { p.play(); } catch (err) {}
@@ -4176,7 +4196,7 @@
       const next = order.find((x) => x[0] > now + 1);          // the next moment still ahead
       if (!next) { ended = true; break; }
       const [e, i] = next;
-      const start = e - reelLead(), end = start + clipLen(pbp.goals[i]);
+      const start = e - clipLead(pbp.goals[i]), end = start + clipLen(pbp.goals[i]);
       // Far enough ahead: jump to just before it. Already inside its lead-in: keep rolling.
       if (start > now + 1 && !(await softSeek(start))) break;
       if (reel.token !== my) return;
@@ -4303,7 +4323,7 @@
         if (e == null) { toast("Couldn't jump to that " + (g.kind === "GOAL" ? "goal" : "highlight")); return; }
         hl.shown.add(i);
         renderHlStrip(true);
-        softSeek(e - reelLead()).then((ok) => {
+        softSeek(e - clipLead(g)).then((ok) => {
           if (!ok) toast("Couldn't jump to that " + (g.kind === "GOAL" ? "goal" : "highlight"));
           else { try { bmPlayer().play(); } catch (err) {} }
         });
@@ -4410,7 +4430,7 @@
       const i = list[k % list.length]; k++;
       const g = pbp.goals[i];
       const e = g ? goalEpoch(g) : null;
-      if (e == null || !(await softSeek(e - reelLead()))) { if (++misses > list.length * 2) break; await sleep(300); continue; }
+      if (e == null || !(await softSeek(e - clipLead(g)))) { if (++misses > list.length * 2) break; await sleep(300); continue; }
       if (!filler.active || filler.token !== my) return;
       misses = 0;
       reel.idx = i; hl.shown.add(i); renderHlStrip(true);
