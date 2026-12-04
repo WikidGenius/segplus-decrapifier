@@ -2467,6 +2467,7 @@
     const f = audioFeeds();
     if (f) rows.push({ id: "a", name: feedsAreVideo(f) ? "Video feed" : "Audio", val: feedsAreVideo(f) ? f.current : audioName(f.current) });
     rows.push({ id: "hr", name: "Highlight replay", val: highlightOn ? "On" : "Off" });
+    rows.push({ id: "qc", name: "Quiet commercials", val: quietOn ? "On" : "Off" });
     rows.push({ id: "bs", name: "Break stats", val: breakStatsOn ? "On" : "Off" });
     rows.push({ id: "sp", name: "Spoiler shield", val: spoilerShield ? "On" : "Off" });
     return rows;
@@ -2483,6 +2484,7 @@
     if (id === "wm") return [{ v: "normal", t: "Skip button", on: watchMode !== "auto" }, { v: "auto", t: "Auto-skip", on: watchMode === "auto" }];
     if (id === "cu") return toggleChoices(catchupOn);
     if (id === "hr") return toggleChoices(highlightOn);
+    if (id === "qc") return toggleChoices(quietOn);
     if (id === "bs") return toggleChoices(breakStatsOn);
     if (id === "sp") return toggleChoices(spoilerShield);
     return [];
@@ -2510,6 +2512,8 @@
       setCatchup(c.v === "on");
     } else if (id === "hr") {
       setHighlight(c.v === "on");
+    } else if (id === "qc") {
+      setQuiet(c.v === "on");
     } else if (id === "bs") {
       setBreakStats(c.v === "on");
     } else if (id === "sp") {
@@ -2528,7 +2532,7 @@
     const sub = w.querySelector(".st-sub");
     if (!setOpenRow) { sub.classList.remove("show"); sub.innerHTML = ""; return; }
     const choices = settingsChoices(setOpenRow);
-    const head = { q: "Quality", s: "Speed", a: feedsAreVideo(audioFeeds()) ? "Video feed" : "Audio", wm: "Commercials", cu: "Catch up", hr: "Highlight replay", bs: "Break stats", sp: "Spoiler shield" }[setOpenRow];
+    const head = { q: "Quality", s: "Speed", a: feedsAreVideo(audioFeeds()) ? "Video feed" : "Audio", wm: "Commercials", qc: "Quiet commercials", cu: "Catch up", hr: "Highlight replay", bs: "Break stats", sp: "Spoiler shield" }[setOpenRow];
     sub.innerHTML = `<div class="st-head">${head}</div>` + choices.map((c) => {
       const waiting = setOpenRow === "q" && setConfirm && setConfirm.v === c.v;
       return `<button type="button" class="st-opt${c.on ? " on" : ""}${waiting ? " confirm" : ""}" data-v="${c.v}"><span class="st-ck">✓</span><span>${c.t}</span>` +
@@ -3853,17 +3857,66 @@
     renderHlStrip(false);
   }
 
+  // ---- Quiet commercials -------------------------------------------------------
+  // For when a break can't be skipped (watching live) and nothing is replaying
+  // in its place: the picture blurs and the sound drops to a quarter, then
+  // both come back when the game does. Off unless turned on in the gear menu.
+  const QUIET_KEY = "segfix-quiet";
+  let quietOn = boolSetting(QUIET_KEY, false);
+  const quiet = { active: false, vol: null, set: null, fade: 0 };
+  function playerVolume() { try { const v = bmPlayer().getVolume(); return isFinite(v) ? v : null; } catch (e) { return null; } }
+  function fadeVolume(from, to) {
+    const my = ++quiet.fade, steps = 8;
+    for (let i = 1; i <= steps; i++) {
+      setTimeout(() => {
+        if (quiet.fade !== my) return;
+        const v = Math.round(from + ((to - from) * i) / steps);
+        try { bmPlayer().setVolume(v); } catch (e) {}
+      }, i * 100);
+    }
+  }
+  function quietStart() {
+    if (quiet.active) return;
+    const v = playerVolume();
+    if (v == null) return;
+    quiet.active = true; quiet.vol = v; quiet.set = Math.round(v * 0.25);
+    root.classList.add("segfix-quiet");
+    fadeVolume(v, quiet.set);
+  }
+  function quietEnd() {
+    if (!quiet.active) return;
+    quiet.active = false;
+    root.classList.remove("segfix-quiet");
+    const cur = playerVolume();
+    // Put the sound back, unless the volume was changed by hand during the break.
+    if (cur == null || Math.abs(cur - quiet.set) <= 3) fadeVolume(cur == null ? quiet.set : cur, quiet.vol);
+    else quiet.fade++;
+  }
+  function setQuiet(on) {
+    quietOn = on;
+    saveBool(QUIET_KEY, on);
+    if (!on) quietEnd();
+    confirmToast(on ? "Quiet commercials on" : "Quiet commercials off");
+  }
+
   // One 500ms tick for both break features (the skip UI's own cadence).
   setInterval(() => {
     if (!WATCH_RE.test(location.pathname) || !document.getElementById("primaryViewer")) {
       hideBreakStats(); hideHlStrip();
       hl.active = false;
+      quietEnd();
       return;
     }
     const { now, span } = breakSpanNow();
     highlightTick(now, span);
     const inAd = span ? true : inBreak();
     updateBreakStats(!!span || hl.active || inAd || overlayPinned);
+    // Quiet the break itself: commercials only, not intermissions, and not
+    // while a highlight is playing in the break's place.
+    const isHalf = now != null && allBreaks().halves.some((b) => now >= b.start - 0.5 && now < b.end);
+    let paused = false;
+    try { paused = bmPlayer().isPaused(); } catch (e) {}
+    if (quietOn && inAd && !isHalf && !hl.active && !reel.running && !paused) quietStart(); else quietEnd();
     updateHlStrip(span);
   }, 500);
 
