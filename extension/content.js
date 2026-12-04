@@ -1608,6 +1608,34 @@
             clockTxt: (pl.clock && pl.clock.displayValue) || "", scorer: who, txt: /crossbar/i.test(pl.text) ? "Off the crossbar" : "Off the post",
             kind: /crossbar/i.test(pl.text) ? "CROSSBAR" : "POST" });
         }
+        // A flurry: three or more saved shots by one team inside 20 seconds.
+        // (Rare: about one a game.) The card shows the shooting team.
+        {
+          const byTeam = new Map();
+          for (const pl of plays) {
+            if (!pl || !pl.wallclock || !pl.type || pl.type.text !== "Shot" || !pl.team || pl.team.id == null) continue;
+            const k = String(pl.team.id);
+            if (!byTeam.has(k)) byTeam.set(k, []);
+            byTeam.get(k).push(pl);
+          }
+          for (const [tid, shots] of byTeam) {
+            const at = (pl) => Date.parse(pl.wallclock) / 1000;
+            shots.sort((a, b) => at(a) - at(b));
+            let i = 0;
+            while (i < shots.length) {
+              let j = i;
+              while (j + 1 < shots.length && at(shots[j + 1]) - at(shots[i]) <= 20) j++;
+              if (j - i + 1 >= 3) {
+                const f = shots[i];
+                pbp.goals.push({ team: tid, w: at(f), wLast: at(shots[j]), period: (f.period && f.period.number) || 0,
+                  clock: f.clock && isFinite(f.clock.value) ? +f.clock.value : null, clockTxt: (f.clock && f.clock.displayValue) || "",
+                  scorer: "", txt: (j - i + 1) + " quick shots", kind: "FLURRY" });
+                i = j + 1;
+              } else i++;
+            }
+          }
+        }
+
         pbp.goals.sort((a, b) => (a.w == null ? Infinity : a.w) - (b.w == null ? Infinity : b.w));
       }
       // Hockey: ESPN stamps the faceoff that restarts play after each goal
@@ -4076,7 +4104,7 @@
   // width, stats only: the bug already has score, shots, period and clock).
   // Measured on a Mammoth broadcast: the bug spans about 5.5% to 26% of the
   // picture's width and ends about 19% down.
-  const BUG = { x: 0.055, w: 0.205, top: 0.066, h: 0.118, y: 0.195 };
+  const BUG = { x: 0.055, w: 0.205, top: 0.036, h: 0.15, y: 0.195 };   // top raised so our bug also covers the SEG watermark above theirs
   function placeCompactStats(el) {
     const v = document.querySelector("#primaryViewer video"), host = el.parentElement;
     if (!v || !host) return;
@@ -4211,6 +4239,7 @@
   function clipLead(g) {
     if (g && g.kind === "PUCK DROP") return 3;
     if (g && (g.kind === "POST" || g.kind === "CROSSBAR")) return 7;
+    if (g && g.kind === "FLURRY") return 5;
     if (!pbp.hockey && g && g.w != null && g.wPrev != null) return Math.max(5, Math.min(12, g.w - g.wPrev + 2));
     return reelLead();
   }
@@ -4229,6 +4258,7 @@
   function clipLen(g) {
     if (g && g.kind === "PUCK DROP") return 15;
     if (g && (g.kind === "POST" || g.kind === "CROSSBAR")) return 15;
+    if (g && g.kind === "FLURRY") return 5 + Math.max(0, (g.wLast || g.w) - g.w) + 6;   // lead-in, the shots, then 6s
     // To the restart faceoff and 3s past it, so the puck is seen to drop.
     if (pbp.hockey && g && g.wEnd != null) return reelLead() + Math.max(20 - reelLead(), Math.min(80 - reelLead(), g.wEnd - g.w + 3));
     if (!pbp.hockey) return clipLead(g) + 6;             // the basket, then 6s for the reaction
