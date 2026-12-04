@@ -4343,6 +4343,8 @@
     reel.running = true; updateCatchupButton();
     let played = 0, ended = false;
     while (reel.token === my) {
+      while (reel.token === my && Date.now() < (reel.holdUntil || 0)) await sleep(100);   // a tapped card is still landing
+      if (reel.token !== my) return;
       const now = epochNow();
       if (now == null) { toast("Highlights aren't ready yet"); break; }
       const order = spoilerShield ? [] : pbp.goals.map((g, i) => [goalEpoch(g), i]).filter((x) => x[0] != null).sort((a, b) => a[0] - b[0]);
@@ -4360,6 +4362,7 @@
       for (;;) {
         await sleep(400);
         if (reel.token !== my) return;
+        if (Date.now() < (reel.holdUntil || 0)) break;            // a card was tapped: start again from there
         const at = epochNow();
         if (at == null || at >= end || at < start - 5) break;
       }
@@ -4479,8 +4482,12 @@
       b.addEventListener("click", (ev) => {
         ev.preventDefault(); ev.stopPropagation();
         // A highlight is a bookmark: tapping it goes to that moment of the
-        // game and stays there. (Live or Catch up brings you back.)
-        stopFiller(); stopReel();
+        // game and stays there. With Catch Up on, Catch Up stays on and
+        // carries on from the card you tapped.
+        const keepCatchUp = reel.running;
+        stopFiller();
+        if (keepCatchUp) reel.holdUntil = Date.now() + 2500;      // let this jump land before Catch Up looks again
+        else stopReel();
         const e = goalEpoch(g);
         if (e == null) { toast("Couldn't jump to that " + (g.kind === "GOAL" ? "goal" : "highlight")); return; }
         hl.shown.add(i);
