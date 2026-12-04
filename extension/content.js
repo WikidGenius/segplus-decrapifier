@@ -2228,7 +2228,7 @@
         "</div>" +
         '<div class="ch-list">' +
           opt("start", '<svg viewBox="0 0 24 24"><path d="M5 5h2.5v14H5zM19.5 6.2v11.6a1 1 0 0 1-1.55.83L9.5 12.83a1 1 0 0 1 0-1.66l8.45-5.8a1 1 0 0 1 1.55.83z"/></svg>', "Start of Broadcast", "Includes the pregame show", "", false) +
-          opt("tip", '<svg viewBox="0 0 24 24"><path d="M8 5.14v13.72a1 1 0 0 0 1.5.86l11.14-6.86a1 1 0 0 0 0-1.72L9.5 4.28A1 1 0 0 0 8 5.14z"/></svg>', "Start of Game", (sportIsHockey() ? "Puck drop" : "Tip-off"), cuSwitch, !live) +
+          opt("tip", '<svg viewBox="0 0 24 24"><path d="M8 5.14v13.72a1 1 0 0 0 1.5.86l11.14-6.86a1 1 0 0 0 0-1.72L9.5 4.28A1 1 0 0 0 8 5.14z"/></svg>', (sportIsHockey() ? "Puck Drop" : "Tip Off"), "Start of the game", cuSwitch, !live) +
           (live ? opt("live", '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M4.9 4.9a10 10 0 0 0 0 14.2M19.1 4.9a10 10 0 0 1 0 14.2M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>', "Join Live", "What's happening right now", "", true) : "") +
         "</div>" +
         '<p class="ch-note">Catch Up plays only the highlights until you\'re live, or until the replay ends.</p>' +
@@ -2693,7 +2693,7 @@
     if (id === "ch") return toggleChoices(chat.open);
     if (id === "hr") return toggleChoices(highlightOn);
     if (id === "go") {
-      const c = [{ v: "0", t: "Start of Broadcast", on: false }, { v: "tip", t: "Start of Game", on: false }];
+      const c = [{ v: "0", t: "Start of Broadcast", on: false }, { v: "tip", t: sportIsHockey() ? "Puck Drop" : "Tip Off", on: false }];
       if (isLiveNow()) c.push({ v: "-1", t: "Live", on: false });
       return c;
     }

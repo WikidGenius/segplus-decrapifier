@@ -9,9 +9,9 @@ Nothing below has been run in real Safari yet. For anything that fails, press Sh
 4. Home page: games that haven't started have no From start / puck drop buttons.
 
 ## Start chooser
-5. Start of Broadcast, Start of Game and (live only) Join Live each land where they say.
-6. Catch Up on + Start of Game: goes to puck drop or tip-off, then plays highlights only.
-7. On a recording, Start of Game lands about 3 seconds before the puck drops.
+5. Start of Broadcast, Puck Drop or Tip Off, and (live only) Join Live each land where they say.
+6. Catch Up on + Puck Drop or Tip Off: goes to puck drop or tip-off, then plays highlights only.
+7. On a recording, Puck Drop lands about 3 seconds before the puck drops.
 
 ## Timing (send a Shift+D paste at each)
 8. Mammoth recording, paused exactly at the opening puck drop.
