@@ -21,7 +21,11 @@
       const r = await fetch(url, { credentials: "omit", cache: "force-cache" });
       if (!r.ok) return null;
       const bmp = await createImageBitmap(await r.blob());
-      const c = new OffscreenCanvas(bmp.width, bmp.height);
+      // Safari: fall back to a normal canvas if OffscreenCanvas is missing
+      // (the Safari build runs this in a background page, which has a DOM).
+      let c;
+      if (typeof OffscreenCanvas === "function") c = new OffscreenCanvas(bmp.width, bmp.height);
+      else { c = document.createElement("canvas"); c.width = bmp.width; c.height = bmp.height; }
       const g = c.getContext("2d", { willReadFrequently: true });
       g.drawImage(bmp, 0, 0);
       const out = new Float32Array(10 * SIG);
@@ -63,6 +67,10 @@
     let next = 0;
     const worker = async () => { while (next < urls.length) { const i = next++; sheets[i] = await sheetSigs(urls[i]); } };
     await Promise.all([worker(), worker(), worker()]);
+    // No sheet could be read (e.g. no canvas support here, or the browser
+    // blocked the preview host): say so, so the page falls back to its other
+    // break sources instead of saving "this replay has no commercials".
+    if (!sheets.some(Boolean)) return { error: "no sheets" };
     const n = urls.length * 10;
     const all = new Float32Array(n * SIG);
     const ok = new Uint8Array(n);

@@ -1349,7 +1349,7 @@
     const res = await requestSlate(Array.from({ length: n }, (_, i) => base + "m_" + i + ".jpg"));
     if (slate.rec !== rec) return;                      // switched games meanwhile
     slate.at = Date.now();
-    if (!res || res.error || !Array.isArray(res.dist)) { slate.state = "failed"; diag.slate = (res && res.error) || "no answer"; return; }
+    if (!res || res.error || !Array.isArray(res.dist) || res.sheets === 0) { slate.state = "failed"; diag.slate = (res && res.error) || "no answer"; return; }
     slate.runs = slateRuns(res.dist, res.protoCount);
     slate.state = "done";
     diag.slate = { runs: slate.runs.length, proto: res.protoCount, sheets: res.sheets };
