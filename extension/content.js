@@ -984,6 +984,23 @@
       breakNow: scteBreakAt(playheadNow()),
       scteTotal: scte.length,
       scteNear: (() => { const v0 = document.querySelector("#primaryViewer video"); const now = v0 ? v0.currentTime : 0; return scte.filter((e) => Math.abs(e.at - now) < 900).slice(0, 12).map((e) => ({ ...e, rel: +(e.at - now).toFixed(1) })); })(),
+      safari: (() => { try {
+        const p = bmPlayer();
+        const lab = (e) => e.getAttribute("aria-label") || e.getAttribute("title") || (e.textContent || "").trim().slice(0, 24);
+        const f = audioFeeds();
+        const pip = document.querySelector(".nav-pip-selector");
+        return {
+          videoSrc: v ? String(v.currentSrc || v.src || "").slice(0, 90) : null,
+          tlUrl: String((tl && tl.url) || "").slice(0, 110), tlStatic: tl ? tl.isStatic : null,
+          qualities: qualityChoices(),
+          live: p ? p.isLive() : null, shift: p ? p.getTimeShift() : null, speed: p ? p.getPlaybackSpeed() : null,
+          bar: [...document.querySelectorAll("#primaryViewer .player-controls button, #primaryViewer .player-controls [aria-label]")].map(lab).filter(Boolean).slice(0, 40),
+          feeds: f ? { current: f.current, names: f.opts.map((o) => o.name) } : null,
+          pip: pip ? (pip.textContent || "").trim().replace(/\s+/g, " ").slice(0, 200) : null,
+          pipHtml: pip ? pip.outerHTML.replace(/\s+/g, " ").slice(0, 900) : null,
+          reel: { running: reel.running, idx: reel.idx }, goals: pbp.goals.length, slate: diag.slate,
+        };
+      } catch (e) { return String(e); } })(),
       overlayText: [...document.querySelectorAll("#primaryViewer .player-controls, #primaryViewer [class*='ad'], #videoPlayer > div")]
         .map((e) => (e.innerText || "").trim().replace(/\s+/g, " ")).filter(Boolean).join(" | ").slice(0, 300),
     };
@@ -997,7 +1014,9 @@
     el.id = "segfix-diag";
     el.style.cssText = "position:fixed;left:16px;top:80px;z-index:2147483647;max-width:46vw;max-height:70vh;overflow:auto;margin:0;padding:12px 14px;border-radius:10px;background:rgba(0,0,0,.88);color:#b8f7c4;font:12px/1.45 ui-monospace,Menlo,monospace;white-space:pre-wrap;pointer-events:none";
     document.body.appendChild(el);
-    const render = () => { el.textContent = "SEG+ Better Player diagnostics (Shift+D to close)\n" + JSON.stringify(diagSnapshot(), null, 1); };
+    el.style.cursor = "copy";
+    el.addEventListener("click", () => { try { navigator.clipboard.writeText(el.textContent); toast("Copied"); } catch (e) {} });
+    const render = () => { el.textContent = "SEG+ Decrapifier diagnostics (click to copy, Shift+D to close)\n" + JSON.stringify(diagSnapshot(), null, 1); };
     render();
     diagTimer = setInterval(render, 500);
   }
@@ -2330,10 +2349,11 @@
   let setOpenRow = "";          // which row's choices are showing
   let setConfirm = null;        // { v, at } waiting for a second click (lower quality)
   function settingsRows() {
-    const rows = [{ id: "q", name: "Quality", val: qualityNow() }, { id: "s", name: "Speed", val: speedName(speedNow()) }];
+    const rows = [];
+    if (qualityChoices().length) rows.push({ id: "q", name: "Quality", val: qualityNow() });   // none in Safari
+    rows.push({ id: "s", name: "Speed", val: speedName(speedNow()) });
     const f = audioFeeds();
     if (f) rows.push({ id: "a", name: "Audio", val: audioName(f.current) });
-    rows.push({ id: "cu", name: "Catch up", val: catchupOn ? "On" : "Off" });
     rows.push({ id: "hr", name: "Highlight replay", val: highlightOn ? "On" : "Off" });
     rows.push({ id: "bs", name: "Break stats", val: breakStatsOn ? "On" : "Off" });
     rows.push({ id: "sp", name: "Spoiler shield", val: spoilerShield ? "On" : "Off" });
@@ -2469,11 +2489,15 @@
     const sBox = sp && sp.closest(".tooltip-box");
     let w = document.getElementById("segfix-settings");
     if (w && w.dataset.owner !== SEGFIX_ID) { w.remove(); w = null; }
-    if (!qBox) { if (w) w.remove(); document.getElementById("segfix-chatbar")?.remove(); return; }
-    qBox.classList.add("segfix-hidden-ctl");
+    // Safari plays SEG+ through its own video engine, where SEG+ shows no
+    // Quality button: the gear then goes after our own bar buttons instead.
+    const anchor = qBox || document.getElementById("segfix-statsbtn") || document.getElementById("segfix-gamesbtn") ||
+      document.getElementById("segfix-catchupbtn") || document.getElementById("segfix-modebtn");
+    if (!anchor) { if (w) w.remove(); document.getElementById("segfix-chatbar")?.remove(); return; }
+    if (qBox) qBox.classList.add("segfix-hidden-ctl");
     if (sBox) sBox.classList.add("segfix-hidden-ctl");
     if (!w) w = buildSettings();
-    if (w.previousElementSibling !== qBox) qBox.insertAdjacentElement("afterend", w);
+    if (w.previousElementSibling !== anchor) anchor.insertAdjacentElement("afterend", w);
     // Chat button: live games only, where Speed used to be.
     let cb = document.getElementById("segfix-chatbar");
     if (cb && cb.dataset.owner !== SEGFIX_ID) { cb.remove(); cb = null; }
@@ -2669,6 +2693,7 @@
   const saveBool = (key, on) => { try { localStorage.setItem(key, on ? "1" : "0"); } catch (e) {} };
   let spoilerShield = boolSetting(SPOILER_KEY, false);
   let catchupOn = boolSetting(CATCHUP_KEY, false);
+  catchupOn = false;   // the 1.3x speed-up is retired: Catch up now plays the highlights, then goes live
   let breakStatsOn = boolSetting(BREAKSTATS_KEY, true);
   let highlightOn = boolSetting(HIGHLIGHT_KEY, true);
   // The ⚙ menu's On/Off choice list for a toggle row.
@@ -3057,9 +3082,9 @@
   function updateCatchupButton() {
     const b = document.getElementById("segfix-catchupbtn");
     if (!b) return;
-    b.classList.toggle("on", catchupOn);
-    b.title = catchupOn ? "Catch-up on: plays 1.3x while you're behind live" : "Catch-up: play 1.3x until you reach live";
-    b.setAttribute("aria-pressed", String(catchupOn));
+    b.classList.toggle("on", reel.running);
+    b.title = reel.running ? "Playing highlights. Click to stop and go live." : "Catch up: play every highlight, then jump to live";
+    b.setAttribute("aria-pressed", String(reel.running));
   }
   function decorateCatchupButton() {
     if (!WATCH_RE.test(location.pathname)) return;
@@ -3071,7 +3096,7 @@
       b.type = "button";
       b.id = "segfix-catchupbtn";
       b.innerHTML = CATCHUP_ICON + "<span>Catch up</span>";
-      b.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); setCatchup(!catchupOn); });
+      b.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); catchUp(); });
       const mode = right.querySelector("#segfix-modebtn");
       if (mode) mode.insertAdjacentElement("afterend", b); else right.insertBefore(b, right.firstChild);
     }
@@ -3206,6 +3231,30 @@
     else right.insertBefore(b, right.firstChild);
   }
   setInterval(decorateGamesButton, 1000);
+  // "Stats" button: shows the stats panel and the highlights any time, not
+  // only during a break. Off again with a second click.
+  let overlayPinned = false;
+  const STATS_ICON = '<svg viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
+  function decorateStatsButton() {
+    if (!WATCH_RE.test(location.pathname)) return;
+    const right = controlRight();
+    if (!right) return;
+    let b = document.getElementById("segfix-statsbtn");
+    if (!b) {
+      const after = right.querySelector("#segfix-gamesbtn");
+      if (!after) return;
+      b = document.createElement("button");
+      b.type = "button";
+      b.id = "segfix-statsbtn";
+      b.innerHTML = STATS_ICON + "<span>Stats</span>";
+      b.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); overlayPinned = !overlayPinned; decorateStatsButton(); });
+      after.insertAdjacentElement("afterend", b);
+    }
+    b.classList.toggle("on", overlayPinned);
+    b.title = overlayPinned ? "Hide stats and highlights" : "Show stats and highlights now";
+    b.setAttribute("aria-pressed", String(overlayPinned));
+  }
+  setInterval(decorateStatsButton, 1000);
   onDoc("click", (e) => {
     if (!gamesOpen) return;
     const el = document.getElementById("segfix-games");
@@ -3488,6 +3537,48 @@
     if (!pool.length) { for (const i of cands) hl.shown.delete(i); pool = cands; }   // all shown: fresh rotation
     return pool[Math.floor(Math.random() * pool.length)];
   }
+  // ---- Highlights reel -------------------------------------------------------
+  // Plays a list of highlights back to back, about 20 seconds each, then
+  // either goes live or returns to where the viewer was. Used by Catch up
+  // (every highlight, then live) and by tapping a highlight outside a break.
+  const reel = { running: false, idx: null, token: 0 };
+  const REEL_LEAD = 8, REEL_LEN = 20;
+  function goLiveNow() {
+    const b = findLiveButton();
+    if (b) b.click(); else { try { bmPlayer().timeShift(0); } catch (e) {} }
+  }
+  function stopReel() {
+    reel.running = false; reel.idx = null; reel.token++;
+    updateCatchupButton(); renderHlStrip(true);
+  }
+  async function playReel(list, thenLive) {
+    const p = bmPlayer();
+    if (!p || !list.length) return;
+    const my = ++reel.token;
+    let back = null, live = false;
+    try { live = p.isLive(); } catch (e) {}
+    try { back = epochNow(); } catch (e) {}
+    reel.running = true; updateCatchupButton();
+    for (const i of list) {
+      if (reel.token !== my) return;
+      const g = pbp.goals[i];
+      const e = g ? goalEpoch(g) : null;
+      if (e == null || !seekEpoch(e - REEL_LEAD)) continue;
+      reel.idx = i; hl.shown.add(i); renderHlStrip(true);
+      try { p.play(); } catch (err) {}
+      await sleep(REEL_LEN * 1000);
+    }
+    if (reel.token !== my) return;
+    reel.running = false; reel.idx = null;
+    if (live && thenLive) goLiveNow(); else if (back != null) seekEpoch(back);
+    updateCatchupButton(); renderHlStrip(true);
+  }
+  function catchUp() {
+    if (reel.running) { stopReel(); goLiveNow(); return; }       // second click: enough, take me live
+    const all = spoilerShield ? [] : pbp.goals.map((g, i) => i);
+    if (!all.length) { goLiveNow(); return; }
+    playReel(all, true);
+  }
   function playHighlight(i, spanEnd) {
     const g = pbp.goals[i];
     if (!g) return false;
@@ -3510,6 +3601,7 @@
     jumpTo(end + 0.3, "Back to the game ▶");
   }
   function highlightTick(now, span) {
+    if (reel.running) return;                  // the reel is driving the player
     if (pbp.eventId !== hl.gameId) {           // new game: fresh rotation
       hl.gameId = pbp.eventId; hl.shown = new Set(); hl.current = null; hl.active = false; hlBreaksDone.clear();
     }
@@ -3565,7 +3657,7 @@
   function renderHlStrip(force) {
     const el = document.getElementById("segfix-hlstrip");
     if (!el) return;
-    const sig = [pbp.eventId || "", pbp.goals.length, [...hl.shown].join(","), hl.current, hl.active].join("|");
+    const sig = [pbp.eventId || "", pbp.goals.length, [...hl.shown].join(","), hl.current, hl.active, reel.idx].join("|");
     if (!force && sig === hlSig) return;
     hlSig = sig;
     const row = el.querySelector(".hl-row");
@@ -3573,11 +3665,11 @@
     pbp.goals.forEach((g, i) => {
       const b = document.createElement("button");
       b.type = "button";
-      b.className = "hl-chip" + (hl.shown.has(i) ? " seen" : "") + (hl.current === i && hl.active ? " on" : "");
+      b.className = "hl-chip" + (hl.shown.has(i) ? " seen" : "") + (((hl.current === i && hl.active) || reel.idx === i) ? " on" : "");
       // Card: who, what and when, then a play / playing / watched mark.
       const kind = String(g.kind || "GOAL");
       const kindTxt = kind.charAt(0) + kind.slice(1).toLowerCase();
-      const state = hl.current === i && hl.active ? "on" : hl.shown.has(i) ? "seen" : "";
+      const state = ((hl.current === i && hl.active) || reel.idx === i) ? "on" : hl.shown.has(i) ? "seen" : "";
       const mark = state === "on" ? '<span class="hl-eq"><i></i><i></i><i></i></span>'
         : state === "seen" ? '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>'
         : '<svg viewBox="0 0 24 24"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>';
@@ -3588,6 +3680,15 @@
       b.addEventListener("click", (ev) => {
         ev.preventDefault(); ev.stopPropagation();
         // Tapping a chip plays it now; the reel still returns at the break's end.
+        if (reel.running) { stopReel(); }
+        if (!hl.active && !breakSpanNow().span) {
+          // Not in a break: play this one, then go back to where you were
+          // (or to live, if you were watching live).
+          let near = false;
+          try { const p = bmPlayer(); near = p.isLive() && p.getTimeShift() > -15; } catch (e) {}
+          playReel([i], near);
+          return;
+        }
         if (!hl.active) {
           const s = breakSpanNow().span;
           if (s) { hl.spanStart = s.start; hlBreaksDone.add(Math.round(s.start)); }
@@ -3601,7 +3702,7 @@
     });
   }
   function updateHlStrip(span) {
-    const show = highlightOn && !spoilerShield && pbp.goals.length > 0 && !!(span || hl.active);
+    const show = highlightOn && !spoilerShield && pbp.goals.length > 0 && !!(span || hl.active || overlayPinned || reel.running);
     if (!show) { hideHlStrip(); return; }
     getHlStrip().classList.add("show");
     renderHlStrip(false);
@@ -3617,7 +3718,7 @@
     const { now, span } = breakSpanNow();
     highlightTick(now, span);
     const inAd = span ? true : inBreak();
-    updateBreakStats(!!span || hl.active || inAd);
+    updateBreakStats(!!span || hl.active || inAd || overlayPinned);
     updateHlStrip(span);
   }, 500);
 
