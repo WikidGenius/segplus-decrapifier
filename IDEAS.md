@@ -12,3 +12,8 @@ Not built. Kept here so they aren't lost.
 
 ## Devices
 - iPad and iPhone install (iOS target in Xcode, Developer Mode, allow segplus.com and archive-seg-or.kiswe.com, turn off any extension that forces Apple's native player on segplus.com).
+
+## Known gaps (not built)
+- Safari recordings: commercial breaks come from play-by-play estimates, not the exact slate detection used elsewhere. The slate reader only recognises the DASH (.mpd) address and Safari plays the HLS (.m3u8) one. Teaching it the HLS address would make skipping exact on recordings.
+- content.css has grown by appended override blocks (Apple pass, glass tiers, cards, chooser). It works, but the same selectors are restated several times. Worth folding into one pass per component.
+- Timing offsets are one measurement each: 8.7s on a live stream, 1.8s on a Safari recording.
