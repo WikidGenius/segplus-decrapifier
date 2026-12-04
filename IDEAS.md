@@ -20,3 +20,9 @@ Not built. Kept here so they aren't lost.
 
 ## Jazz broadcasts
 - The Jazz broadcast's score bug sits bottom left (the Mammoth one is top left). The pinned Score bug and Stats overlays are switched off on Jazz games until that position is measured and three-digit scores are fitted. Needs a straight-on photo or screenshot of a Jazz game with the whole picture in view.
+
+## Salt Lake City Stars, and naming the modes by sport
+- The Stars (G League) are on SEG+ too. Treat their games like Jazz games.
+- Rename the two behaviours "basketball mode" and "hockey mode" instead of tying them to the Jazz and the Mammoth, so the Stars (and anything else SEG+ adds) pick the right one by sport.
+- To check first: whether ESPN carries play-by-play for G League games. Highlights, stats and timing all come from that feed, so without it a Stars game would get the player features (skip, start chooser) but no highlights or stats.
+- The toolbar menu and "Utah tonight" only list the Mammoth and the Jazz today.
