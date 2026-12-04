@@ -3175,6 +3175,7 @@
   // dunks only, or to nothing.
   const BB_KIND_RANK = { BUZZER: 0, "3PT": 0, DUNK: 1, "AND-1": 2, BLOCK: 3 };
   const BB_POOL_CAP = 12;
+  const deepFeet = (text) => { const m = /(\d+)-foot/.exec(String(text || "")); return m ? +m[1] : 0; };
   function extractBbHighlights(plays) {
     const list = plays || [];
     const out = [];
@@ -3208,6 +3209,7 @@
       if (made && +pl.scoreValue >= 2 && clock != null && clock <= 3) kind = "BUZZER";
       else if (made && +pl.scoreValue === 3 && period >= 4 && clock != null &&
         clock <= (mg == null ? 60 : 120) && (mg == null || mg <= 8)) kind = "3PT";
+      else if (made && +pl.scoreValue === 3 && deepFeet(text) >= 28) kind = "DEEP 3";      // ESPN gives the distance: "makes 28-foot three point jumper"
       else if (made && +pl.scoreValue >= 2 && /dunk|alley[-\s]?oop|throws down/i.test(typeTxt + " " + text)) kind = "DUNK";
       else if (made && +pl.scoreValue >= 2 &&
         (/and[- ]one|and 1/i.test(text) || andOne(i, pl, bbName(pl)))) kind = "AND-1";
@@ -3223,7 +3225,8 @@
         scorer: bbName(pl),
         txt: shortPlayText(pl),
         kind,
-        rank: BB_KIND_RANK[kind],
+        label: kind === "DEEP 3" ? deepFeet(text) + "-ft three" : "",   // what the card calls it, when the type alone isn't enough
+        rank: BB_KIND_RANK[kind] != null ? BB_KIND_RANK[kind] : BB_KIND_RANK.DUNK,
       });
     });
     if (out.length <= BB_POOL_CAP) return out.map(({ rank, ...e }) => e);
@@ -4220,6 +4223,7 @@
     if (!force && sig === hlSig) return;
     hlSig = sig;
     const row = el.querySelector(".hl-row");
+    const keptScroll = row.scrollLeft;                 // rebuilding the cards would snap the row back to the start
     row.innerHTML = "";
     const sides = gameSides();
     pbp.goals.forEach((g, i) => {
@@ -4228,7 +4232,7 @@
       b.className = "hl-chip" + (hl.shown.has(i) ? " seen" : "") + (((hl.current === i && hl.active) || reel.idx === i) ? " on" : "");
       // Card: who, what and when, then a play / playing / watched mark.
       const kind = String(g.kind || "GOAL");
-      const kindTxt = kind.charAt(0) + kind.slice(1).toLowerCase();
+      const kindTxt = g.label || kind.charAt(0) + kind.slice(1).toLowerCase();
       const state = ((hl.current === i && hl.active) || reel.idx === i) ? "on" : hl.shown.has(i) ? "seen" : "";
       const mark = state === "on" ? '<span class="hl-eq"><i></i><i></i><i></i></span>'
         : state === "seen" ? '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>'
@@ -4266,7 +4270,23 @@
       });
       row.appendChild(b);
     });
+    // Follow what is playing: when the playing card changes, slide it to the
+    // middle of the row (so the one before and the ones coming up both show).
+    // Only on a change, so scrolling the row by hand isn't fought.
+    row.scrollLeft = keptScroll;
+    const onIdx = (hl.current != null && hl.active) ? hl.current : reel.idx;
+    if (onIdx !== hlFollowed) {
+      hlFollowed = onIdx;
+      const chip = onIdx != null ? row.children[onIdx] : null;
+      if (chip) {
+        const rr = row.getBoundingClientRect(), cr = chip.getBoundingClientRect();
+        const left = Math.max(0, row.scrollLeft + (cr.left - rr.left) - (rr.width - cr.width) / 2);
+        const calm = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        try { row.scrollTo({ left, behavior: calm ? "auto" : "smooth" }); } catch (e) { row.scrollLeft = left; }
+      }
+    }
   }
+  let hlFollowed = null;
   // Scroll edge effect: a card fades out as it slides under either end of the
   // row, so the list reads as continuing instead of being cut off. (Done per
   // card: a mask on the row would switch off the cards' glass.)
@@ -4432,7 +4452,7 @@
     const g = pbp.goals[reel.idx];
     const kind = String(g.kind || "GOAL");
     const txt = spoilerShield ? "Highlight " + (reel.idx + 1) + " · " + playPeriodTxt(g)
-      : (g.scorer || g.txt || "Highlight") + " · " + kind.charAt(0) + kind.slice(1).toLowerCase() + " · " + playPeriodTxt(g);
+      : (g.scorer || g.txt || "Highlight") + " · " + (g.label || kind.charAt(0) + kind.slice(1).toLowerCase()) + " · " + playPeriodTxt(g);
     const sp = el.querySelector("span");
     if (sp.textContent !== txt) sp.textContent = txt;
     el.classList.add("show");
