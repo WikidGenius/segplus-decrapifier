@@ -2563,3 +2563,12 @@ html #segfix-chooser .ch-foot { border: 0; padding: 6px 16px 0; justify-content:
 html #segfix-chooser .ch-continue { padding: 0 16px; }
 @media (prefers-reduced-motion: reduce) { html #segfix-chooser .ch-cu .sw, html #segfix-chooser .ch-cu .sw::after { transition: none; } }
 @media (prefers-contrast: more) { html #segfix-chooser .ch-list { box-shadow: inset 0 0 0 1.5px #ffffff; } html #segfix-chooser .ch-cu .sw { box-shadow: inset 0 0 0 1.5px #ffffff; } }
+
+/* Highlight cards lead with the team's logo. */
+html #segfix-hlstrip .hl-chip.has-logo { grid-template-columns: 30px 1fr 28px; column-gap: 10px; padding-left: 12px; }
+html #segfix-hlstrip .hl-chip img.hl-logo { width: 30px; height: 30px; object-fit: contain; display: block; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45)); }
+html #segfix-hlstrip .hl-chip.seen img.hl-logo { opacity: 0.6; }
+/* Controls faded out: overlays that clear the control bar settle at the edge. */
+html.segfix-bar-hidden { --ap-floor: var(--ap-edge); }
+html #segfix-hlstrip, html #segfix-breakstats, html #segfix-skipbox { transition-property: opacity, transform, bottom; transition-duration: 0.3s; transition-timing-function: ease; }
+@media (prefers-reduced-motion: reduce) { html #segfix-hlstrip, html #segfix-breakstats, html #segfix-skipbox { transition-property: opacity; } }
