@@ -870,16 +870,81 @@
   // can be half a minute off). The stream address is still on the video tag:
   // ask the same server for the same stream's DASH manifest, which carries
   // the markers, and keep it fresh while the game is live.
-  const safariMpd = { src: "", url: "", fails: 0, busy: false, log: [], hls: null };
+  const safariMpd = { src: "", url: "", fails: 0, busy: false, log: [], hls: null, media: "", seeded: false, mode: "", lastPdt: null, hlsBreaks: 0 };
+  // Commercial breaks from an HLS playlist: each break is a pair of
+  // EXT-X-DATERANGE tags with the same ID, one carrying SCTE35-OUT and a
+  // START-DATE, the other SCTE35-IN and an END-DATE. Times are on the
+  // playlist's own clock (PROGRAM-DATE-TIME), which is the clock Safari's
+  // player reports.
+  function parseHlsBreaks(text) {
+    const by = new Map();
+    const re = /#EXT-X-DATERANGE:([^\n]*)/g;
+    let m;
+    while ((m = re.exec(text))) {
+      const a = m[1];
+      const id = (/ID="([^"]*)"/.exec(a) || [])[1];
+      if (id == null || !/SCTE35-(OUT|IN)=/.test(a)) continue;
+      const s = /START-DATE="([^"]+)"/.exec(a), e = /END-DATE="([^"]+)"/.exec(a);
+      const o = by.get(id) || { start: null, end: null };
+      if (s && /SCTE35-OUT=/.test(a)) o.start = Date.parse(s[1]) / 1000;
+      if (e) o.end = Date.parse(e[1]) / 1000;
+      by.set(id, o);
+    }
+    const pdts = text.match(/#EXT-X-PROGRAM-DATE-TIME:([^\n]+)/g) || [];
+    const last = pdts.length ? Date.parse(pdts[pdts.length - 1].split("TIME:")[1].trim()) / 1000 : null;
+    const out = [];
+    for (const b of by.values()) {
+      if (b.start == null || !isFinite(b.start)) continue;      // started before this playlist's window
+      const end = b.end != null && isFinite(b.end) && b.end > b.start ? b.end : null;
+      if (end == null && last != null && last - b.start > 600) continue;   // an old marker that never got its end tag
+      out.push({ start: b.start, end });
+    }
+    return { breaks: out, last };
+  }
+  // Live in Safari: read the breaks from the HLS playlist the player itself
+  // is on. (The same stream's DASH manifest has them too, but its clock runs
+  // 15.0 seconds ahead of the HLS one, measured on a live game Dec 3 2026, so
+  // breaks taken from it would start and end 15 seconds late here.)
+  async function safariHlsLive(src) {
+    if (!safariMpd.media) {
+      const m = await (await rawFetch(src)).text();
+      const line = m.split("\n").map((s) => s.trim()).find((s) => s && !s.startsWith("#"));
+      if (!line) throw new Error("no variant in master");
+      safariMpd.media = new URL(line, src).href;
+    }
+    const r = await rawFetch(safariMpd.media);
+    if (!r.ok) { safariMpd.media = ""; throw new Error("playlist " + r.status); }
+    const text = await r.text();
+    if (!text.startsWith("#EXTM3U")) { safariMpd.media = ""; throw new Error("not a playlist"); }
+    const { breaks, last } = parseHlsBreaks(text);
+    tl.url = noQuery(src); tl.recId = recIdOf(src) || tl.recId; tl.isStatic = false;
+    tl.segs = [{ rel: 0, epoch: 0, ad: false, id: "hls" }];     // live: position is already the stream clock
+    mpdIsStatic = false; mediaEpoch0 = null;
+    // The first read replaces anything gathered before it; later reads keep
+    // the finished breaks that have rolled out of the playlist's window.
+    tl.liveBreaks = mergeBreaks((safariMpd.seeded ? tl.liveBreaks.filter((b) => b.end != null) : []).concat(breaks));
+    safariMpd.seeded = true;
+    scte = breaks.map((b) => ({ at: b.start, out: "true", dur: b.end != null ? b.end - b.start : null }));
+    learnOrigin(src);
+    diag.manifests++; diag.lastManifestUrl = safariMpd.media.split("?")[0].slice(-80);
+    safariMpd.mode = "hls"; safariMpd.lastPdt = last; safariMpd.hlsBreaks = breaks.length;
+  }
   async function safariManifestTick() {
-    if (!WATCH_RE.test(location.pathname) || lastMpdSeen || safariMpd.busy) return;
+    if (!WATCH_RE.test(location.pathname) || lastMpdSeen || safariMpd.busy || document.hidden) return;
     const v = document.querySelector("#primaryViewer video");
     const src = v ? String(v.currentSrc || v.src || "") : "";
     if (!/\/v1\/master\//.test(src)) return;
-    if (safariMpd.src !== src) { safariMpd.src = src; safariMpd.url = ""; safariMpd.fails = 0; safariMpd.log = []; safariMpd.hls = null; }
+    if (safariMpd.src !== src) { safariMpd.src = src; safariMpd.url = ""; safariMpd.fails = 0; safariMpd.log = []; safariMpd.hls = null; safariMpd.media = ""; safariMpd.seeded = false; safariMpd.mode = ""; }
     if (safariMpd.fails >= 3) return;
     safariMpd.busy = true;
     try {
+      let live = false;
+      try { live = bmPlayer().isLive(); } catch (e) {}
+      if (live) {
+        try { await safariHlsLive(src); safariMpd.fails = 0; }
+        catch (e) { safariMpd.fails++; safariMpd.log.push({ u: "hls", st: String(e).slice(0, 70) }); }
+        return;
+      }
       if (safariMpd.url) {                     // already found: refresh it
         try {
           const r = await rawFetch(safariMpd.url);
@@ -1054,7 +1119,7 @@
         const pip = document.querySelector(".nav-pip-selector");
         return {
           videoSrc: v ? String(v.currentSrc || v.src || "").slice(0, 500) : null,
-          mpdProbe: { url: safariMpd.url.split("?")[0].slice(-90), fails: safariMpd.fails, log: safariMpd.log.slice(-6), hls: safariMpd.hls },
+          mpdProbe: { mode: safariMpd.mode, hlsBreaks: safariMpd.hlsBreaks, lastPdt: safariMpd.lastPdt, url: safariMpd.url.split("?")[0].slice(-90), fails: safariMpd.fails, log: safariMpd.log.slice(-6) },
           segs: tl.segs.length, liveBreaks: tl.liveBreaks.slice(-4),
           tlUrl: String((tl && tl.url) || "").slice(0, 110), tlStatic: tl ? tl.isStatic : null,
           qualities: qualityChoices(),
@@ -3854,11 +3919,34 @@
       row.appendChild(b);
     });
   }
+  // Scroll edge effect: a card fades out as it slides under either end of the
+  // row, so the list reads as continuing instead of being cut off. (Done per
+  // card: a mask on the row would switch off the cards' glass.)
+  function fadeHlEdges() {
+    const row = document.querySelector("#segfix-hlstrip .hl-row");
+    if (!row) return;
+    const r = row.getBoundingClientRect();
+    const more = row.scrollWidth - row.clientWidth - row.scrollLeft > 2, before = row.scrollLeft > 2;
+    for (const c of row.children) {
+      const b = c.getBoundingClientRect();
+      const w = Math.max(1, b.width);
+      let o = 1;
+      if (more) o = Math.min(o, (r.right - b.left) / w);
+      if (before) o = Math.min(o, (b.right - r.left) / w);
+      o = Math.max(0, Math.min(1, o));
+      if (o >= 0.98) c.style.removeProperty("opacity");
+      else c.style.setProperty("opacity", String(Math.round(o * o * 100) / 100), "important");   // eased
+    }
+  }
   function updateHlStrip(span) {
     const show = highlightOn && !spoilerShield && pbp.goals.length > 0 && !!(span || hl.active || overlayPinned || reel.running);
     if (!show) { hideHlStrip(); return; }
-    getHlStrip().classList.add("show");
+    const el = getHlStrip();
+    el.classList.add("show");
     renderHlStrip(false);
+    const row = el.querySelector(".hl-row");
+    if (row && !row.dataset.fade) { row.dataset.fade = "1"; row.addEventListener("scroll", fadeHlEdges, { passive: true }); }
+    fadeHlEdges();
   }
 
   // ---- Quiet commercials -------------------------------------------------------
