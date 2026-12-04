@@ -3185,7 +3185,8 @@
         if (!/goal/i.test(typeTxt) && !(+pl.scoreValue >= 1)) continue;
         const scorer = (pl.participants || []).map((x) => x && x.athlete && x.athlete.displayName).filter(Boolean)[0] || "";
         out.push({
-          w: pl.wallclock ? Date.parse(pl.wallclock) / 1000 : null,   // real time, when the feed has it
+          team: pl.team && pl.team.id != null ? String(pl.team.id) : null,   // whose highlight it is
+        w: pl.wallclock ? Date.parse(pl.wallclock) / 1000 : null,   // real time, when the feed has it
           period: (pl.period && pl.period.number) || 0,
           clock: pl.clock && isFinite(pl.clock.value) ? +pl.clock.value : null,   // seconds left in the period
           clockTxt: (pl.clock && pl.clock.displayValue) || "",
@@ -3215,7 +3216,8 @@
           else if (names.length) label = surname(names[0]);
         }
         out.push({
-          w: pl.wallclock ? Date.parse(pl.wallclock) / 1000 : null,
+          team: pl.team && pl.team.id != null ? String(pl.team.id) : null,   // whose highlight it is
+        w: pl.wallclock ? Date.parse(pl.wallclock) / 1000 : null,
           period,
           clock: bbClock(pl),
           clockTxt,
@@ -3295,6 +3297,7 @@
         /layup|dunk/i.test(typeTxt + " " + text)) kind = "BLOCK";
       if (!kind) return;
       out.push({
+        team: pl.team && pl.team.id != null ? String(pl.team.id) : null,   // whose highlight it is
         w: pl.wallclock ? Date.parse(pl.wallclock) / 1000 : null,
         period,
         clock,
@@ -3526,6 +3529,9 @@
     const barShown = !!bar && bar.offsetParent !== null && getComputedStyle(bar).visibility !== "hidden";
     const busy = toolsHover || gamesOpen || !!document.querySelector("#segfix-settings.open");
     el.classList.toggle("show", barShown || busy);
+    // With the controls faded out, the highlights row (and anything else that
+    // normally clears the control bar) settles at the bottom edge.
+    root.classList.toggle("segfix-bar-hidden", !barShown);
   }, 250);
   function updateCatchupButton() {
     const b = document.getElementById("segfix-catchupbtn");
@@ -4299,6 +4305,7 @@
     hlSig = sig;
     const row = el.querySelector(".hl-row");
     row.innerHTML = "";
+    const sides = gameSides();
     pbp.goals.forEach((g, i) => {
       const b = document.createElement("button");
       b.type = "button";
@@ -4310,10 +4317,16 @@
       const mark = state === "on" ? '<span class="hl-eq"><i></i><i></i><i></i></span>'
         : state === "seen" ? '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>'
         : '<svg viewBox="0 0 24 24"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>';
-      b.innerHTML = `<span class="hl-tx"><b>${escHtml(g.scorer || g.txt || "Highlight")}</b>` +
+      // Whose it is: the team's logo leads the card.
+      const side = sides && g.team ? (g.team === sides.away.id ? sides.away : g.team === sides.home.id ? sides.home : null) : null;
+      const logo = side && side.logo ? `<img class="hl-logo" src="${escHtml(side.logo.replace("/500/", "/500-dark/"))}" data-fallback="${escHtml(side.logo)}" alt="">` : "";
+      if (logo) b.classList.add("has-logo");
+      b.innerHTML = logo + `<span class="hl-tx"><b>${escHtml(g.scorer || g.txt || "Highlight")}</b>` +
         `<span class="hl-meta"><span class="hl-kind">${escHtml(kindTxt)}</span> · ${escHtml(playPeriodTxt(g))}</span></span>` +
         `<span class="hl-mark">${mark}</span>`;
-      b.setAttribute("aria-label", `${kindTxt}, ${g.scorer || g.txt || "highlight"}, ${playPeriodTxt(g)}` + (state === "on" ? ", playing" : state === "seen" ? ", watched" : ""));
+      const li = b.querySelector("img.hl-logo");
+      if (li) li.addEventListener("error", () => { if (li.dataset.fallback && li.src !== li.dataset.fallback) li.src = li.dataset.fallback; else { li.remove(); b.classList.remove("has-logo"); } });
+      b.setAttribute("aria-label", `${side ? side.abbr + ", " : ""}${kindTxt}, ${g.scorer || g.txt || "highlight"}, ${playPeriodTxt(g)}` + (state === "on" ? ", playing" : state === "seen" ? ", watched" : ""));
       b.addEventListener("click", (ev) => {
         ev.preventDefault(); ev.stopPropagation();
         // A highlight is a bookmark: tapping it goes to that moment of the
