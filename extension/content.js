@@ -1010,13 +1010,42 @@
   function toggleDiag() {
     let el = document.getElementById("segfix-diag");
     if (el) { el.remove(); clearInterval(diagTimer); return; }
-    el = document.createElement("pre");
+    el = document.createElement("div");
     el.id = "segfix-diag";
-    el.style.cssText = "position:fixed;left:16px;top:80px;z-index:2147483647;max-width:46vw;max-height:70vh;overflow:auto;margin:0;padding:12px 14px;border-radius:10px;background:rgba(0,0,0,.88);color:#b8f7c4;font:12px/1.45 ui-monospace,Menlo,monospace;white-space:pre-wrap;pointer-events:none";
+    el.style.cssText = "position:fixed;left:16px;top:80px;z-index:2147483647;width:min(46vw,640px);max-height:70vh;display:flex;flex-direction:column;border-radius:14px;background:rgba(0,0,0,.92);color:#b8f7c4;box-shadow:0 12px 40px rgba(0,0,0,.5);pointer-events:auto;";
+    const btn = "border:0;border-radius:999px;padding:6px 14px;font:600 13px/16px -apple-system,system-ui,sans-serif;cursor:pointer;";
+    el.innerHTML =
+      '<div style="display:flex;align-items:center;gap:8px;padding:10px 12px;font:600 13px/16px -apple-system,system-ui,sans-serif;color:#fff">' +
+        '<span style="flex:1">Decrapifier diagnostics</span>' +
+        `<button type="button" class="dg-copy" style="${btn}background:#fff;color:#000">Copy</button>` +
+        `<button type="button" class="dg-close" style="${btn}background:rgba(255,255,255,.18);color:#fff">Close</button>` +
+      "</div>" +
+      '<pre style="flex:1;min-height:0;overflow:auto;margin:0;padding:0 14px 12px;font:12px/1.4 ui-monospace,Menlo,monospace;white-space:pre-wrap;word-break:break-word;user-select:text !important;-webkit-user-select:text !important;cursor:text"></pre>';
     document.body.appendChild(el);
-    el.style.cursor = "copy";
-    el.addEventListener("click", () => { try { navigator.clipboard.writeText(el.textContent); toast("Copied"); } catch (e) {} });
-    const render = () => { el.textContent = "SEG+ Decrapifier diagnostics (click to copy, Shift+D to close)\n" + JSON.stringify(diagSnapshot(), null, 1); };
+    const pre = el.querySelector("pre");
+    let hover = false;
+    const text = () => "SEG+ Decrapifier diagnostics\n" + JSON.stringify(diagSnapshot(), null, 1);
+    const render = () => { if (!hover) pre.textContent = text(); };     // hold still while the pointer is on it, so a selection survives
+    el.addEventListener("pointerenter", () => { hover = true; });
+    el.addEventListener("pointerleave", () => { hover = false; });
+    // The page swallows the scroll wheel and clicks over the player: handle them here.
+    el.addEventListener("wheel", (e) => { pre.scrollTop += e.deltaY; e.preventDefault(); e.stopPropagation(); }, { passive: false });
+    for (const type of ["pointerdown", "mousedown", "mouseup", "click", "dblclick", "keydown"]) el.addEventListener(type, (e) => e.stopPropagation());
+    el.querySelector(".dg-close").addEventListener("click", () => toggleDiag());
+    el.querySelector(".dg-copy").addEventListener("click", async (e) => {
+      const b = e.currentTarget, s = text();
+      let ok = false;
+      try { await navigator.clipboard.writeText(s); ok = true; } catch (err) {}
+      if (!ok) {
+        try {
+          const ta = document.createElement("textarea");
+          ta.value = s; ta.style.cssText = "position:fixed;left:-9999px;top:0";
+          document.body.appendChild(ta); ta.select(); ok = document.execCommand("copy"); ta.remove();
+        } catch (err) {}
+      }
+      b.textContent = ok ? "Copied" : "Couldn't copy";
+      setTimeout(() => { b.textContent = "Copy"; }, 1500);
+    });
     render();
     diagTimer = setInterval(render, 500);
   }
