@@ -2764,3 +2764,5 @@ html #segfix-ovmenu .ov-row.on .ov-ck { visibility: visible; }
 @media (prefers-reduced-transparency: reduce) { html #segfix-tools > #segfix-ovmenu { background: var(--ap-surface); -webkit-backdrop-filter: none; backdrop-filter: none; } }
 @media (prefers-contrast: more) { html #segfix-tools > #segfix-ovmenu { background: #000000; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: inset 0 0 0 1.5px #ffffff; } }
 @media (prefers-reduced-motion: reduce) { html #segfix-tools > #segfix-ovmenu { transition: opacity 0.18s ease; transform: none; } }
+
+html #segfix-ovmenu .ov-row[hidden] { display: none; }
