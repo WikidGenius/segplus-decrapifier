@@ -3130,8 +3130,13 @@
     const matchup = r.mine.homeAway === "home"
       ? `${escHtml(opp.displayName || "")} at ${escHtml(mine.displayName || "")}`
       : `${escHtml(mine.displayName || "")} at ${escHtml(opp.displayName || "")}`;
+    // Two-colour tile behind the league name: away team's colour, then home's.
+    const col = (c) => readableTeamColor(c && c.team && (c.team.color || c.team.alternateColor));
+    const awayC = r.mine.homeAway === "home" ? col(r.opp) : col(r.mine);
+    const homeC = r.mine.homeAway === "home" ? col(r.mine) : col(r.opp);
+    const tile = (awayC ? `--gm-a:${awayC};` : "") + (homeC ? `--gm-b:${homeC};` : "");
     return `<a class="gm-row" href="https://www.segplus.com" target="_blank" rel="noopener">` +
-      `<span class="gm-league">${r.league}</span>` +
+      `<span class="gm-league" style="${tile}">${r.league}</span>` +
       `<span class="gm-main"><span class="gm-teams">${matchup}</span>` +
       `<span class="gm-status">${gameStatusLine(r)}</span></span></a>`;
   }
@@ -3381,8 +3386,8 @@
       html += "</div>";
     }
     // Team colours for the score band (see "Score band" in content.css).
-    el.style.setProperty("--bs-away", tc.awayBar ? "color-mix(in srgb, " + tc.awayBar + " 42%, transparent)" : "transparent");
-    el.style.setProperty("--bs-home", tc.homeBar ? "color-mix(in srgb, " + tc.homeBar + " 42%, transparent)" : "transparent");
+    el.style.setProperty("--bs-away", tc.awayBar || "transparent");
+    el.style.setProperty("--bs-home", tc.homeBar || "transparent");
     el.querySelector(".bs-body").innerHTML = html;
   }
 
