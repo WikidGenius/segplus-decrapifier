@@ -2459,17 +2459,20 @@
 
   let setOpenRow = "";          // which row's choices are showing
   let setConfirm = null;        // { v, at } waiting for a second click (lower quality)
+  // Rows are grouped by what they are for: what happens in a commercial
+  // break, and how the game itself plays.
   function settingsRows() {
     const rows = [];
-    if (qualityChoices().length) rows.push({ id: "q", name: "Quality", val: qualityNow() });   // none in Safari
-    rows.push({ id: "wm", name: "Commercials", val: watchMode === "auto" ? "Auto-skip" : "Skip button" });
-    rows.push({ id: "s", name: "Speed", val: speedName(speedNow()) });
+    const G1 = "Commercial breaks", G2 = "Playback";
+    rows.push({ g: G1, id: "wm", name: "Skipping", val: watchMode === "auto" ? "Automatic" : "Skip button" });
+    rows.push({ g: G1, id: "hr", name: "Play highlights", val: highlightOn ? "On" : "Off" });
+    rows.push({ g: G1, id: "qc", name: "Blur and quiet", val: quietOn ? "On" : "Off" });
+    rows.push({ g: G1, id: "bs", name: "Show stats", val: breakStatsOn ? "On" : "Off" });
     const f = audioFeeds();
-    if (f) rows.push({ id: "a", name: feedsAreVideo(f) ? "Video feed" : "Audio", val: feedsAreVideo(f) ? f.current : audioName(f.current) });
-    rows.push({ id: "hr", name: "Highlight replay", val: highlightOn ? "On" : "Off" });
-    rows.push({ id: "qc", name: "Quiet commercials", val: quietOn ? "On" : "Off" });
-    rows.push({ id: "bs", name: "Break stats", val: breakStatsOn ? "On" : "Off" });
-    rows.push({ id: "sp", name: "Spoiler shield", val: spoilerShield ? "On" : "Off" });
+    if (f) rows.push({ g: G2, id: "a", name: feedsAreVideo(f) ? "Video feed" : "Audio", val: feedsAreVideo(f) ? f.current : audioName(f.current) });
+    rows.push({ g: G2, id: "s", name: "Speed", val: speedName(speedNow()) });
+    if (qualityChoices().length) rows.push({ g: G2, id: "q", name: "Quality", val: qualityNow() });   // none in Safari
+    rows.push({ g: G2, id: "sp", name: "Spoiler shield", val: spoilerShield ? "On" : "Off" });
     return rows;
   }
   function settingsChoices(id) {
@@ -2481,7 +2484,7 @@
     }
     if (id === "s") { const cur = speedNow(); return SPEEDS.map((x) => ({ v: String(x), t: speedName(x), on: Math.abs(cur - x) < 0.01 })); }
     if (id === "a") { const f = audioFeeds(); const vid = feedsAreVideo(f); return f ? f.opts.map((o) => ({ v: o.name, t: vid ? o.name : audioName(o.name), on: o.name === f.current })) : []; }
-    if (id === "wm") return [{ v: "normal", t: "Skip button", on: watchMode !== "auto" }, { v: "auto", t: "Auto-skip", on: watchMode === "auto" }];
+    if (id === "wm") return [{ v: "auto", t: "Automatic", on: watchMode === "auto" }, { v: "normal", t: "Skip button", on: watchMode !== "auto" }];
     if (id === "cu") return toggleChoices(catchupOn);
     if (id === "hr") return toggleChoices(highlightOn);
     if (id === "qc") return toggleChoices(quietOn);
@@ -2527,12 +2530,13 @@
     const rows = settingsRows();
     if (setOpenRow && !rows.some((r) => r.id === setOpenRow)) setOpenRow = "";
     const panel = w.querySelector(".st-panel");
-    panel.innerHTML = rows.map((r) =>
+    panel.innerHTML = rows.map((r, i) =>
+      (i === 0 || rows[i - 1].g !== r.g ? `<div class="st-group">${r.g}</div>` : "") +
       `<div class="st-row${r.id === setOpenRow ? " open" : ""}" data-row="${r.id}"><span class="st-arrow">${ARROW}</span><span class="st-name">${r.name}</span><span class="st-val">${r.val}</span></div>`).join("");
     const sub = w.querySelector(".st-sub");
     if (!setOpenRow) { sub.classList.remove("show"); sub.innerHTML = ""; return; }
     const choices = settingsChoices(setOpenRow);
-    const head = { q: "Quality", s: "Speed", a: feedsAreVideo(audioFeeds()) ? "Video feed" : "Audio", wm: "Commercials", qc: "Quiet commercials", cu: "Catch up", hr: "Highlight replay", bs: "Break stats", sp: "Spoiler shield" }[setOpenRow];
+    const head = { q: "Quality", s: "Speed", a: feedsAreVideo(audioFeeds()) ? "Video feed" : "Audio", wm: "Skipping", qc: "Blur and quiet", cu: "Catch up", hr: "Play highlights", bs: "Show stats", sp: "Spoiler shield" }[setOpenRow];
     sub.innerHTML = `<div class="st-head">${head}</div>` + choices.map((c) => {
       const waiting = setOpenRow === "q" && setConfirm && setConfirm.v === c.v;
       return `<button type="button" class="st-opt${c.on ? " on" : ""}${waiting ? " confirm" : ""}" data-v="${c.v}"><span class="st-ck">✓</span><span>${c.t}</span>` +
