@@ -1,0 +1,2013 @@
+/* ==========================================================================
+   SEG+ Better Player — "Jazz Night" theme
+   ========================================================================== */
+
+html {
+  --sf-purple: #7c4dff;
+  --sf-purple-deep: #2a1060;
+  --sf-gold: #ffc83d;
+  --sf-accent-mid: #b06bff;              /* mid-stop of the accent gradients */
+  --sf-accent-rgb: 124, 77, 255;         /* --sf-purple as a triplet, for rgba() tints */
+  --sf-gold-rgb: 255, 200, 61;           /* --sf-gold as a triplet, for rgba() tints */
+  --sf-glass: rgba(16, 10, 30, 0.86);   /* solid-ish: no blur over moving video (Firefox stutters) */
+  --sf-glass-clear: rgba(24, 16, 44, 0.62);   /* translucent cut of the same glass, for the Liquid Glass material at the end of this file */
+  --sf-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  /* Re-color the site's own player accent (progress fill, hover time bubble). */
+  --color-player-accent-color: var(--sf-purple) !important;
+}
+
+/* Per-team themes: content.js puts segfix-team-mammoth or segfix-team-jazz
+   on <html> for the game being watched and the accents follow the team.
+   No class (any other matchup) keeps the default palette above. Salt white
+   needs no variable of its own: the UI text already sits in the #f2f2f4
+   family, which is that white. */
+html.segfix-team-mammoth {
+  --sf-purple: #101820;                  /* Mammoth black */
+  --sf-purple-deep: #05090d;
+  --sf-accent-mid: #3e7cb1;
+  --sf-accent-rgb: 108, 172, 228;        /* mountain blue tints */
+  --sf-gold: #6cace4;                    /* Mountain Blue */
+  --sf-gold-rgb: 108, 172, 228;
+  --sf-glass: rgba(7, 12, 18, 0.88);
+  --sf-glass-clear: rgba(10, 17, 26, 0.62);
+}
+html.segfix-team-jazz {
+  --sf-purple: #5e2b81;                  /* classic Jazz purple */
+  --sf-purple-deep: #2a1245;
+  --sf-accent-mid: #9b7ede;
+  --sf-accent-rgb: 126, 84, 196;         /* a brighter cut of the purple, for tints */
+  --sf-gold: #ffffff;                    /* white takes the light-accent slot */
+  --sf-gold-rgb: 255, 255, 255;
+  --sf-glass: rgba(24, 10, 42, 0.88);
+  --sf-glass-clear: rgba(30, 14, 52, 0.62);
+}
+
+/* Performance rule: never use backdrop-filter (blur) here. Blurring on top of
+   playing video makes Firefox redraw every frame and the game stutters badly. */
+
+/* --------------------------------------------------------------------------
+   1. Remove the clutter: live chat, fan reacts, feedback tab
+   -------------------------------------------------------------------------- */
+
+/* Live chat column + its open/close tab + "chat paused" banner */
+/* (the chat column comes back as a floating panel when the Chat button is on; see section 9) */
+html:not(.segfix-chat-open) #topSplit > .activity-container,
+html:not(.segfix-chat-open) .segfix-chat-el,
+#topSplit > button.absolute.right-0,
+#topSplit > div.absolute.right-0,
+div.fixed.z-50:has(> div.backdrop-blur-lg),
+/* "Switch to Full Width" only toggled the chat column */
+button[aria-label="Switch to Full Width"],
+button[aria-label="Exit Full Width"],
+/* Fan reacts: the strip under the player, its button, any recorder */
+#primaryViewer > .bottom-area,
+#primaryViewer .fan-react-output,
+#primaryViewer [class*="fan-react"],
+/* Qualtrics "Provide Feedback" tab */
+[class^="QSICustomHTML"],
+[id^="QSICustomHTML"],
+[id^="QSIFeedbackButton"] {
+  display: none !important;
+}
+
+/* --------------------------------------------------------------------------
+   2. Cinematic page layout (normal, non-fullscreen view)
+   -------------------------------------------------------------------------- */
+
+#primaryViewer {
+  background:
+    radial-gradient(1200px 600px at 50% 45%, rgba(124, 77, 255, 0.22), transparent 70%),
+    radial-gradient(900px 500px at 85% 110%, rgba(255, 200, 61, 0.08), transparent 70%),
+    linear-gradient(180deg, #0b0716 0%, #120a26 55%, #07050e 100%) !important;
+}
+
+#topSplit {
+  flex: 1 1 auto !important;
+  height: auto !important;
+  min-height: 0 !important;
+}
+
+#videoDisplay {
+  flex: 1 1 auto !important;
+  height: 100% !important;
+  padding: 8px 32px 32px !important;
+  justify-content: center !important;
+  align-items: center !important;
+}
+
+#video-container {
+  /* As big as fits: full width, but never taller than the space available. */
+  width: min(100%, calc((100vh - 120px) * 16 / 9)) !important;
+  height: auto !important;
+  aspect-ratio: 16 / 9 !important;
+  flex: 0 0 auto !important;
+}
+
+/* The video stays a plain rectangle on purpose: rounded corners / glows on the
+   video force a per-frame clip, and with the controls showing the game turned
+   choppy (measured: 4 freezes per 6s -> 0 once removed). */
+#video-container > .player-shadow,
+#video-container > .player-shadow video {
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+/* Top bar: transparent so the backdrop shows through */
+#primaryViewer > div:has(.nav-pip-selector) {
+  background: transparent !important;
+}
+
+/* Streams / English pill: frosted glass instead of flat light blue */
+.nav-pip-selector .multiview-option {
+  background: rgba(36, 28, 56, 0.88) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  color: #fff !important;
+}
+.nav-pip-selector .multiview-option * {
+  color: #fff !important;
+  background-color: transparent !important;
+}
+.nav-pip-selector .multiview-option select option {
+  background: #1a1030 !important;
+}
+.nav-pip-selector .multiview-option img {
+  filter: brightness(0) invert(1);
+}
+
+/* --------------------------------------------------------------------------
+   3. Player controls — frosted glass, slim progress bar
+   -------------------------------------------------------------------------- */
+
+/* Softer, taller scrim behind the controls */
+.player-controls > div > div.absolute.bottom-0[style*="linear-gradient"] {
+  background: linear-gradient(0deg,
+    rgba(8, 4, 20, 0.92) 0%,
+    rgba(8, 4, 20, 0.55) 40%,
+    rgba(8, 4, 20, 0) 100%) !important;
+  height: 180% !important;
+}
+
+.player-controls > div > .py-1\.5 {
+  padding: 10px 22px 14px !important;
+}
+
+/* Smoother show/hide than the site's default */
+.player-controls .fade-enter-active,
+.player-controls .fade-leave-active,
+.player-controls > div.fade-enter-active,
+.player-controls > div.fade-leave-active {
+  transition: opacity 0.35s var(--sf-ease), transform 0.35s var(--sf-ease) !important;
+}
+.player-controls > div.fade-enter-from,
+.player-controls > div.fade-leave-to {
+  opacity: 0 !important;
+  transform: translateY(8px);
+}
+
+/* Time text */
+.player-controls .time-text {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600 !important;
+  letter-spacing: 0.02em;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+/* Seek track: thin, grows on hover */
+.player-controls .time-bar .content > div > div.rounded-full.h-3,
+.player-controls .time-bar .content > div > div.absolute.rounded-full {
+  height: 4px !important;
+  top: 6px !important;
+  transition: height 0.2s var(--sf-ease), top 0.2s var(--sf-ease);
+}
+.player-controls .time-bar .content > div > div.bg-gray-800\/90 {
+  background: rgba(255, 255, 255, 0.18) !important;
+}
+.player-controls .time-bar:hover .content > div > div.rounded-full.h-3,
+.player-controls .time-bar:hover .content > div > div.absolute.rounded-full {
+  height: 8px !important;
+  top: 4px !important;
+}
+/* Progress fill: purple → gold */
+.player-controls .time-bar .content .bg-player-accent {
+  background: linear-gradient(90deg, var(--sf-purple), var(--sf-accent-mid) 60%, var(--sf-gold)) !important;
+  box-shadow: 0 0 12px rgba(124, 77, 255, 0.7);
+}
+/* Scrub knob: hidden until hover */
+.player-controls .time-bar .content button.rounded-full {
+  width: 14px !important;
+  height: 14px !important;
+  top: 1px !important;
+  margin-left: -1px;
+  background: #fff !important;
+  border: 0 !important;
+  box-shadow: 0 0 0 4px rgba(124, 77, 255, 0.35), 0 2px 8px rgba(0, 0, 0, 0.6) !important;
+  transform: scale(0);
+  transition: transform 0.2s var(--sf-ease) !important;
+}
+.player-controls .time-bar:hover .content button.rounded-full,
+.player-controls .time-bar .content button.rounded-full:focus {
+  transform: scale(1);
+}
+/* Hover time bubble */
+.player-controls .time-bar .bg-player-accent.bottom-7 {
+  background: var(--sf-glass) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px !important;
+}
+.player-controls .time-bar .bg-player-accent.bottom-7 .arrow-down {
+  display: none;
+}
+/* Hover preview picture: SEG+ shows its 256x144 preview frames shrunk to 88x50.
+   Show them at full size (sharp, ~3x bigger). The negative side margins keep
+   the bubble's own width the same, so SEG+'s positioning is untouched and the
+   picture grows evenly around the same center point. */
+.player-controls .time-bar .bg-player-accent.bottom-7 .w-24.aspect-video {
+  width: 256px !important;
+  max-width: none !important;
+  margin: 0 -84px 4px !important;
+  border-radius: 8px !important;
+  overflow: hidden !important;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.14) !important;
+}
+
+/* Buttons: soft circular glow on hover instead of jumpy scale */
+.player-controls button.w-8.h-8,
+.player-controls .play-pause-btn {
+  border-radius: 999px !important;
+  transition: background-color 0.2s var(--sf-ease), transform 0.2s var(--sf-ease), opacity 0.2s !important;
+  opacity: 0.88;
+}
+.player-controls button.w-8.h-8:hover,
+.player-controls .play-pause-btn:hover {
+  transform: scale(1.08) !important;
+  background-color: rgba(255, 255, 255, 0.12) !important;
+  opacity: 1;
+}
+.player-controls .play-pause-btn {
+  background: rgba(255, 255, 255, 0.1) !important;
+  width: 40px !important;
+  height: 40px !important;
+}
+
+/* --------------------------------------------------------------------------
+   4. Fullscreen: edge to edge, no shrinking when the mouse moves
+   -------------------------------------------------------------------------- */
+
+:root:has(:fullscreen, body.fullscreen) #primaryViewer {
+  background: #000 !important;
+}
+
+/* Top bar floats over the video instead of pushing it down */
+:root:has(:fullscreen, body.fullscreen) #primaryViewer > div:has(.nav-pip-selector) {
+  position: absolute !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  z-index: 60 !important;
+  padding-bottom: 36px !important;
+  background: linear-gradient(to bottom, rgba(8, 4, 20, 0.8), rgba(8, 4, 20, 0)) !important;
+  opacity: 0;
+  transform: translateY(-10px);
+  pointer-events: auto;
+  transition: opacity 0.35s var(--sf-ease), transform 0.35s var(--sf-ease);
+}
+/* Only reveal it when the mouse is over the top strip of the screen */
+:root:has(:fullscreen, body.fullscreen) #primaryViewer > div:has(.nav-pip-selector):hover {
+  opacity: 1;
+  transform: none;
+}
+
+:root:has(:fullscreen, body.fullscreen) #topSplit {
+  height: 100% !important;
+}
+:root:has(:fullscreen, body.fullscreen) #videoDisplay {
+  padding: 0 !important;
+  transition: none !important;
+}
+:root:has(:fullscreen, body.fullscreen) #video-container {
+  width: 100% !important;
+  height: 100% !important;
+  aspect-ratio: auto !important;
+  transition: none !important;
+}
+
+
+/* Hide the cursor when the mouse is idle (needs the optional shortcuts bookmark) */
+html.segfix-idle:has(:fullscreen),
+html.segfix-idle:has(:fullscreen) * {
+  cursor: none !important;
+}
+
+/* --------------------------------------------------------------------------
+   5. On-screen feedback bubble for keyboard shortcuts
+   -------------------------------------------------------------------------- */
+
+#segfix-toast {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: 2147483647;
+  min-width: 84px;
+  height: 84px;
+  padding: 0 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 999px;
+  background: var(--sf-glass);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5), 0 0 40px rgba(124, 77, 255, 0.35);
+  color: #fff;
+  font: 700 17px/1 system-ui, -apple-system, "Segoe UI", sans-serif;
+  letter-spacing: 0.02em;
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(0.8);
+  pointer-events: none;
+  transition: opacity 0.25s var(--sf-ease), transform 0.35s var(--sf-ease);
+}
+#segfix-toast.left  { left: 22%; }
+#segfix-toast.right { left: 78%; }
+#segfix-toast.show {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1);
+}
+#segfix-toast svg {
+  width: 30px;
+  height: 30px;
+  fill: currentColor;
+}
+#segfix-toast .live-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #ff3b5c;
+  box-shadow: 0 0 10px #ff3b5c;
+}
+
+/* --------------------------------------------------------------------------
+   6. "From start" / "Live" buttons (added by the SEG+ extras bookmark)
+   -------------------------------------------------------------------------- */
+
+.segfix-starts {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+  width: 100%;
+}
+.segfix-starts button {
+  flex: 1 1 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(124, 77, 255, 0.18);
+  color: #fff;
+  font: 700 14px/1 system-ui, -apple-system, sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.2s var(--sf-ease), transform 0.2s var(--sf-ease);
+}
+.segfix-starts button:hover {
+  background: rgba(124, 77, 255, 0.45);
+  transform: translateY(-1px);
+}
+.segfix-starts svg {
+  width: 15px;
+  height: 15px;
+  fill: currentColor;
+}
+.segfix-starts .live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ff3b5c;
+  box-shadow: 0 0 8px #ff3b5c;
+}
+/* Enlarged game pop-up: Watch Now, the gift button and our start buttons
+   share one tidy row. Nothing shrinks or wraps inside a button; if the
+   pop-up is narrow, whole buttons move to a second line instead. */
+.segfix-modal-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+.segfix-modal-row > * { flex: 0 0 auto; margin: 0; }
+.segfix-modal-row > button,
+.segfix-modal-row > a { white-space: nowrap; }
+.segfix-starts.segfix-in-modal {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  width: auto;
+  margin: 0;
+}
+.segfix-starts.segfix-in-modal button {
+  flex: 0 0 auto;
+  height: var(--sf-watch-h, 48px);
+  padding: 0 20px;
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  border-color: rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.08);
+}
+.segfix-starts.segfix-in-modal button:hover {
+  background: rgba(124, 77, 255, 0.4);
+  border-color: rgba(124, 77, 255, 0.7);
+}
+
+/* Compact version in the player's top bar */
+.segfix-starts-top {
+  width: auto;
+  margin: 0 0 0 10px;
+  align-self: center;
+}
+.segfix-starts-top button {
+  flex: 0 0 auto;
+  padding: 7px 12px;
+  font-size: 13px;
+  background: rgba(36, 28, 56, 0.88);
+}
+
+/* --------------------------------------------------------------------------
+   7. Remove "Presented by Balance of Nature" sponsor branding
+   -------------------------------------------------------------------------- */
+
+.sponsor-logo,
+.branding > :not(:first-child) > *,
+.branding .divider,
+img[src*="balance" i],
+img[alt*="balance" i],
+img[src*="BalanceOfNature" i],
+/* Home page "SEG+ | Balance of Nature" hero banner */
+div:has(> .swiper img[src*="2400x600"]) {
+  display: none !important;
+}
+
+/* --------------------------------------------------------------------------
+   8. Matchup score bug: team records, broadcast style (added by the extras)
+   -------------------------------------------------------------------------- */
+
+#primaryViewer > div:has(.nav-pip-selector) {
+  position: relative;
+}
+.segfix-matchup {
+  --away: #888;
+  --home: #888;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 5;
+  display: grid;
+  grid-template-columns: auto auto auto;
+  align-items: stretch;
+  height: 46px;
+  padding: 0;
+  color: #fff;
+  font-family: Roboto, "Helvetica Neue", Arial, sans-serif;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0) 55%),
+    rgba(12, 9, 20, 0.9);
+  clip-path: polygon(14px 0, calc(100% - 14px) 0, 100% 100%, 0 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10);
+  pointer-events: auto;
+  user-select: none;
+}
+/* Two-tone accent line along the bottom edge */
+.segfix-matchup::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: linear-gradient(90deg, var(--away) 0 50%, var(--home) 50% 100%);
+}
+.segfix-matchup .sb-team {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 18px 3px;
+}
+.segfix-matchup .sb-team.away { padding-left: 8px; }
+.segfix-matchup .sb-team.home { padding-right: 8px; flex-direction: row-reverse; }
+
+/* Slanted team-color panel holding the logo */
+.segfix-matchup .sb-logo {
+  position: relative;
+  width: 58px;
+  height: 100%;
+  display: grid;
+  place-items: center;
+}
+.segfix-matchup .sb-logo::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 3px 0;
+  background: linear-gradient(115deg, var(--tc) 0%, color-mix(in srgb, var(--tc) 55%, #0c0914) 100%);
+  clip-path: polygon(16px 0, 100% 0, calc(100% - 12px) 100%, 0 100%);
+}
+.segfix-matchup .sb-team.home .sb-logo::before {
+  clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 100%, 12px 100%);
+}
+.segfix-matchup .sb-logo img {
+  position: relative;
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.55));
+}
+.segfix-matchup .sb-name {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  line-height: 1;
+  gap: 4px;
+}
+.segfix-matchup .sb-team.home .sb-name { align-items: flex-end; }
+.segfix-matchup .sb-name b {
+  font-weight: 900;
+  font-size: 17px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.segfix-matchup .sb-name i {
+  font-style: normal;
+  font-weight: 500;
+  font-size: 11.5px;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.62);
+  font-variant-numeric: tabular-nums;
+}
+.segfix-matchup .sb-name i em {
+  font-style: normal;
+  font-weight: 800;
+  color: #fff;
+}
+/* Center "AT" divider between two slanted hairlines */
+.segfix-matchup .sb-vs {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 4px 3px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.24em;
+  color: rgba(255, 255, 255, 0.45);
+}
+.segfix-matchup .sb-vs::before,
+.segfix-matchup .sb-vs::after {
+  content: "";
+  width: 1px;
+  height: 24px;
+  background: rgba(255, 255, 255, 0.18);
+  transform: skewX(-18deg);
+}
+/* Gentle entrance */
+@keyframes segfix-bug-in {
+  from { opacity: 0; transform: translate(-50%, -38%); }
+  to   { opacity: 1; transform: translate(-50%, -50%); }
+}
+.segfix-matchup { animation: segfix-bug-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+/* --------------------------------------------------------------------------
+   9. Skip commercial / Skip halftime buttons (added by the extras)
+   -------------------------------------------------------------------------- */
+
+#segfix-skipbox {
+  position: fixed;
+  right: 28px;
+  bottom: 110px;
+  z-index: 2147483646;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+  pointer-events: none;
+}
+.segfix-skipbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 22px;
+  border-radius: 999px;
+  font: 800 17px/1 system-ui, -apple-system, sans-serif;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer !important;
+  opacity: 0;
+  transform: translateY(12px) scale(0.96);
+  pointer-events: none;
+  transition: opacity 0.3s var(--sf-ease), transform 0.3s var(--sf-ease), filter 0.2s;
+}
+.segfix-skipbtn * { cursor: pointer !important; }
+.segfix-skipbtn svg { width: 20px; height: 20px; fill: currentColor; }
+.segfix-skipbtn.main {
+  order: 2;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: linear-gradient(90deg, var(--sf-purple), var(--sf-accent-mid) 60%, var(--sf-gold));
+  color: #120a26;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5), 0 0 40px rgba(124, 77, 255, 0.55);
+}
+.segfix-skipbtn.ht {
+  order: 1;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(16, 10, 30, 0.9);
+  color: #fff;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+}
+#segfix-skipbox.show .segfix-skipbtn.main,
+#segfix-skipbox.show.halftime .segfix-skipbtn.ht {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+.segfix-skipbtn:hover { filter: brightness(1.08); transform: scale(1.04) !important; }
+/* Between halftime breaks (studio show): the main button just labels it */
+.segfix-skipbtn.main.muted {
+  background: rgba(16, 10, 30, 0.55);
+  color: rgba(255, 255, 255, 0.7);
+  box-shadow: none;
+}
+#segfix-skipbox.halftime .segfix-skipbtn.ht {
+  background: linear-gradient(90deg, var(--sf-purple), var(--sf-accent-mid) 60%, var(--sf-gold));
+  color: #120a26;
+}
+
+/* --------------------------------------------------------------------------
+   10. More removals: ad slots (Balance of Nature), Streams/English, CC
+   -------------------------------------------------------------------------- */
+
+.gpt-ad-slot,
+div:has(> .gpt-ad-slot),
+.flex-col:has(> div > .gpt-ad-slot),
+[id^="google_ads_iframe"],
+.nav-pip-selector,
+.player-controls .caption-selector,
+button[aria-label="Subtitles"] {
+  display: none !important;
+}
+
+/* "Skip break" button in the player's control bar */
+.segfix-skipbreak {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(124, 77, 255, 0.28);
+  color: #fff;
+  font: 700 13px/1 system-ui, -apple-system, sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.2s var(--sf-ease), transform 0.2s var(--sf-ease);
+}
+.segfix-skipbreak:hover {
+  background: rgba(124, 77, 255, 0.6);
+  transform: scale(1.05);
+}
+.segfix-skipbreak svg {
+  width: 14px;
+  height: 14px;
+  fill: currentColor;
+}
+
+/* --------------------------------------------------------------------------
+   11. Player top bar: "Presented by Balance of Nature" sponsor logo / ad spot
+   -------------------------------------------------------------------------- */
+
+.top-bar-contents .divider,
+.top-bar-contents .top-ad-spot,
+.top-bar-contents img.cursor-pointer,
+.top-bar-contents div:has(> img.cursor-pointer) {
+  display: none !important;
+}
+
+/* Hidden buttons stay hidden (e.g. "Live" on replays) */
+.segfix-starts button[hidden] {
+  display: none !important;
+}
+
+/* Top-bar From start / Live: pinned to the right, clear of the centered score bug */
+#primaryViewer > div:has(.nav-pip-selector) .segfix-starts-top {
+  position: absolute !important;
+  right: 64px !important;
+  top: 50% !important;
+  transform: translateY(-50%) !important;
+  margin: 0 !important;
+  z-index: 6 !important;
+}
+
+/* Key hint on the Skip buttons */
+.segfix-skipbtn .segfix-key {
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 6px;
+  margin-left: 2px;
+  border-radius: 6px;
+  border: 1px solid currentColor;
+  font: 700 12px/1 system-ui, -apple-system, sans-serif;
+  opacity: 0.75;
+}
+
+/* --------------------------------------------------------------------------
+   13. Cover while jumping to tip-off / start / live (no spoilers, no flashes)
+   -------------------------------------------------------------------------- */
+
+#segfix-cover {
+  position: absolute;
+  inset: 0;
+  z-index: 19990;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  background:
+    radial-gradient(50% 50% at 50% 50%, rgba(124, 77, 255, 0.22), transparent 70%),
+    #07040f;
+  transition: opacity 0.35s var(--sf-ease);
+}
+#segfix-cover.leaving { opacity: 0; pointer-events: none; }
+#segfix-cover .cv-spin {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, 0.12);
+  border-top-color: var(--sf-gold);
+  border-right-color: var(--sf-purple);
+  animation: cv-spin 0.9s linear infinite;
+}
+@keyframes cv-spin { to { transform: rotate(360deg); } }
+#segfix-cover .cv-label {
+  color: rgba(255, 255, 255, 0.75);
+  font: 600 15px/1 system-ui, -apple-system, sans-serif;
+  letter-spacing: 0.02em;
+}
+#segfix-cover .cv-label:empty { display: none; }
+
+
+
+/* --------------------------------------------------------------------------
+   14. Player controls centered at the bottom (keeps the score area clear)
+   -------------------------------------------------------------------------- */
+
+.player-controls .left-side {
+  position: absolute !important;
+  left: 50% !important;
+  transform: translateX(-50%) !important;
+  width: auto !important;
+  flex: 0 0 auto !important;
+  justify-content: center !important;
+  padding-left: 0 !important;
+  z-index: 2;
+}
+.player-controls div:has(> .left-side) {
+  position: relative !important;
+  justify-content: flex-end !important;
+  min-height: 48px;
+}
+
+/* Bar order: ⏮ · ↺10 · ▶ · ↻10 · volume, evenly spaced, play in the middle */
+.player-controls .left-side {
+  gap: 18px !important;
+  align-items: center !important;
+}
+.player-controls .left-side > * {
+  margin: 0 !important;
+}
+.player-controls .left-side > button[title="START OVER"] { order: 1; }
+.player-controls .left-side > button[aria-label="Rewind 10 Seconds"] { order: 2; }
+.player-controls .left-side > .play-pause-btn { order: 3; width: 48px !important; height: 48px !important; }
+.player-controls .left-side > button[aria-label="Forward 10 Seconds"] { order: 4; }
+.player-controls .left-side > .volume-controls { order: 5; }
+.player-controls .left-side > .play-pause-btn svg,
+.player-controls .left-side > .play-pause-btn img { transform: scale(1.15); }
+
+/* Skip break no longer lives in the bar: the pop-up handles it */
+.segfix-skipbreak { display: none !important; }
+
+/* Volume: fixed footprint; the slider floats out to the right, so showing /
+   hiding it (hover, mute) never shifts the centered controls */
+.player-controls .left-side > .volume-controls {
+  position: relative !important;
+  width: 32px !important;
+  flex: 0 0 32px !important;
+}
+.player-controls .left-side > .volume-controls > div {
+  position: absolute !important;
+  left: calc(100% + 10px) !important;
+  top: 50% !important;
+  transform: translateY(-50%) !important;
+  width: 96px !important;
+  margin: 0 !important;
+}
+
+/* --------------------------------------------------------------------------
+   15. Skip pop-up: inside the video, right side, above the controls & menus
+   -------------------------------------------------------------------------- */
+
+#segfix-skipbox {
+  position: absolute !important;
+  right: 28px !important;
+  bottom: 30% !important;
+  top: auto !important;
+  left: auto !important;
+  z-index: 10001 !important;
+}
+.segfix-skipbtn.main {
+  position: relative;
+  overflow: hidden;
+  gap: 12px;
+  padding: 14px 18px 16px 22px;
+  border-radius: 16px;
+  border: 1.5px solid transparent;
+  background:
+    linear-gradient(180deg, rgba(24, 16, 44, 0.86), rgba(10, 6, 22, 0.92)) padding-box,
+    linear-gradient(120deg, var(--sf-purple), var(--sf-accent-mid) 55%, var(--sf-gold)) border-box;
+  color: #fff;
+  font: 800 17px/1 system-ui, -apple-system, sans-serif;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.55), 0 0 30px rgba(124, 77, 255, 0.35);
+}
+.segfix-skipbtn.main:hover {
+  filter: none;
+  transform: translateY(-2px) !important;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6), 0 0 44px rgba(255, 200, 61, 0.35);
+}
+.segfix-skipbtn.main svg {
+  width: 18px;
+  height: 18px;
+  color: var(--sf-gold);
+}
+.segfix-skipbtn.main .left {
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.1);
+  font: 700 13px/1 ui-monospace, Menlo, monospace;
+  color: rgba(255, 255, 255, 0.85);
+  font-variant-numeric: tabular-nums;
+}
+.segfix-skipbtn.main .left:empty { display: none; }
+/* progress line across the bottom: how much of the break has passed */
+.segfix-skipbtn.main .prog {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  width: var(--done, 0%);
+  background: linear-gradient(90deg, var(--sf-purple), var(--sf-accent-mid) 60%, var(--sf-gold));
+  transition: width 0.5s linear;
+}
+.segfix-skipbtn.main.muted {
+  background:
+    linear-gradient(180deg, rgba(24, 16, 44, 0.86), rgba(10, 6, 22, 0.92)) padding-box,
+    linear-gradient(120deg, var(--sf-purple), var(--sf-accent-mid) 55%, var(--sf-gold)) border-box;
+  color: #fff;
+}
+@media (max-width: 700px) {
+  #segfix-skipbox { right: 14px !important; bottom: 26% !important; }
+  .segfix-skipbtn.main { font-size: 15px; padding: 11px 14px 13px 16px; }
+}
+
+/* --------------------------------------------------------------------------
+   12. Start chooser — compact, restrained dialog
+       "Choose your starting point": beginning · tip-off · live
+   -------------------------------------------------------------------------- */
+
+#segfix-chooser {
+  --ch-bg: #141416;
+  --ch-line: rgba(255, 255, 255, 0.08);
+  --ch-text: #f2f2f4;
+  --ch-dim: rgba(242, 242, 244, 0.56);
+  --ch-faint: rgba(242, 242, 244, 0.36);
+  --ch-accent: #7c4dff;
+  position: absolute;
+  inset: 0;
+  z-index: 20000;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.94);   /* opaque: nothing from the video shows through */
+  font-family: -apple-system, "SF Pro Text", system-ui, "Segoe UI", Roboto, sans-serif;
+  animation: ch-in 0.22s ease-out both;
+}
+#segfix-chooser.closing { animation: ch-out 0.16s ease-in both; }
+@keyframes ch-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ch-out { to { opacity: 0; } }
+
+#segfix-chooser .ch-card {
+  width: min(440px, 100%);
+  border-radius: 14px;
+  background: var(--ch-bg);
+  border: 1px solid var(--ch-line);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+  color: var(--ch-text);
+  overflow: hidden;
+  animation: ch-card-in 0.26s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes ch-card-in { from { opacity: 0; transform: translateY(6px) scale(0.985); } to { opacity: 1; transform: none; } }
+
+/* Header: eyebrow + one-line matchup */
+#segfix-chooser .ch-top {
+  padding: 18px 22px 14px;
+  border-bottom: 1px solid var(--ch-line);
+}
+#segfix-chooser .ch-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  color: var(--ch-faint);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+#segfix-chooser .ch-eyebrow .ch-date:not(:empty)::before { content: "·"; margin-right: 8px; }
+#segfix-chooser .ch-live { color: #ff453a; display: inline-flex; align-items: center; gap: 6px; }
+#segfix-chooser .ch-live::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ff453a;
+}
+#segfix-chooser .ch-matchup {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 24px;
+}
+#segfix-chooser .ch-team { display: inline-flex; align-items: center; gap: 8px; }
+#segfix-chooser .ch-team img { width: 24px; height: 24px; object-fit: contain; }
+#segfix-chooser .ch-team .nm { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+#segfix-chooser .ch-team .rec { font-size: 13px; color: var(--ch-faint); font-variant-numeric: tabular-nums; }
+#segfix-chooser .ch-at { color: var(--ch-faint); font-size: 13px; }
+#segfix-chooser .ch-plain { font-size: 15px; font-weight: 600; }
+
+/* Heading */
+#segfix-chooser .ch-h {
+  margin: 0;
+  padding: 18px 22px 8px;
+  color: var(--ch-text);
+  font-size: 19px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+}
+
+/* Options list */
+#segfix-chooser .ch-list { padding: 4px 10px 8px; }
+#segfix-chooser .ch-opt {
+  position: relative;
+  display: grid;
+  grid-template-columns: 32px 1fr auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 12px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ch-text);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+#segfix-chooser .ch-opt + .ch-opt::before {
+  content: "";
+  position: absolute;
+  left: 56px;
+  right: 12px;
+  top: 0;
+  height: 1px;
+  background: var(--ch-line);
+}
+#segfix-chooser .ch-opt.sel { background: rgba(255, 255, 255, 0.06); }
+#segfix-chooser .ch-opt.sel::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--ch-accent);
+}
+#segfix-chooser .ch-opt.sel + .ch-opt::before,
+#segfix-chooser .ch-opt.sel::before { opacity: 0; }
+#segfix-chooser .ch-opt .ic {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  color: var(--ch-dim);
+}
+#segfix-chooser .ch-opt.sel .ic { color: var(--ch-text); }
+#segfix-chooser .ch-opt .ic svg { width: 18px; height: 18px; fill: currentColor; }
+#segfix-chooser .ch-opt .tx { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+#segfix-chooser .ch-opt .t { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+#segfix-chooser .ch-opt .s { font-size: 12.5px; color: var(--ch-dim); }
+#segfix-chooser .ch-opt .k {
+  color: var(--ch-faint);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+#segfix-chooser .ch-opt .k:empty { display: none; }
+
+/* Footer */
+#segfix-chooser .ch-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 22px 14px;
+  border-top: 1px solid var(--ch-line);
+}
+#segfix-chooser .ch-continue {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ch-dim);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+#segfix-chooser .ch-continue:hover { color: var(--ch-text); }
+#segfix-chooser .ch-keys { color: var(--ch-faint); font-size: 11.5px; white-space: nowrap; }
+#segfix-chooser .ch-keys kbd {
+  display: inline-block;
+  min-width: 18px;
+  margin: 0 2px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid var(--ch-line);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--ch-dim);
+  font: 600 10.5px/1.5 -apple-system, system-ui, sans-serif;
+  text-align: center;
+}
+@media (max-width: 520px) {
+  #segfix-chooser .ch-keys { display: none; }
+}
+
+#segfix-chooser .ch-matchup:empty { display: none; }
+#segfix-chooser .ch-top:has(.ch-matchup:empty) .ch-eyebrow { margin-bottom: 0; }
+
+
+/* --------------------------------------------------------------------------
+   16. Watch-mode picker (control bar + start chooser), same look as the dialog
+   -------------------------------------------------------------------------- */
+
+#segfix-chooser .ch-card { overflow: visible; }
+
+.segfix-mode {
+  --m-bg: #141416;
+  --m-line: rgba(255, 255, 255, 0.08);
+  --m-text: #f2f2f4;
+  --m-dim: rgba(242, 242, 244, 0.56);
+  --m-faint: rgba(242, 242, 244, 0.36);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  font-family: -apple-system, "SF Pro Text", system-ui, "Segoe UI", Roboto, sans-serif;
+}
+.segfix-mode .mode-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 8px 0 9px;
+  border-radius: 7px;
+  border: 1px solid var(--m-line);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--m-dim);
+  font: 600 12.5px/1 -apple-system, system-ui, sans-serif;
+  cursor: pointer;
+  transition: color 0.15s, background-color 0.15s, border-color 0.15s;
+}
+.segfix-mode .mode-trigger:hover,
+.segfix-mode.open .mode-trigger { color: var(--m-text); background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.14); }
+.segfix-mode.on .mode-trigger { color: var(--m-text); }
+.segfix-mode .mi svg { width: 14px; height: 14px; fill: currentColor; display: block; }
+.segfix-mode.on .mi { color: #a98bff; }
+.segfix-mode .mc svg { width: 14px; height: 14px; display: block; opacity: 0.7; transition: transform 0.15s; }
+.segfix-mode.open .mc svg { transform: rotate(180deg); }
+
+.segfix-mode .mode-menu {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  width: 280px;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--m-bg);
+  border: 1px solid var(--m-line);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
+  opacity: 0;
+  transform: translateY(4px);
+  pointer-events: none;
+  transition: opacity 0.14s ease, transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
+  z-index: 10002;
+}
+.segfix-mode.in-bar .mode-menu { right: 0; }
+.segfix-mode.in-chooser .mode-menu { left: -6px; }
+.segfix-mode.open .mode-menu { opacity: 1; transform: none; pointer-events: auto; }
+.segfix-mode .mode-head {
+  padding: 8px 10px 6px;
+  color: var(--m-faint);
+  font: 600 10.5px/1 -apple-system, system-ui, sans-serif;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.segfix-mode .mode-opt {
+  position: relative;
+  display: grid;
+  grid-template-columns: 26px 1fr 14px;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--m-text);
+  text-align: left;
+  cursor: pointer;
+}
+.segfix-mode .mode-opt:hover { background: rgba(255, 255, 255, 0.05); }
+.segfix-mode .mode-opt.active { background: rgba(255, 255, 255, 0.06); }
+.segfix-mode .mode-opt.active::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 9px;
+  bottom: 9px;
+  width: 3px;
+  border-radius: 2px;
+  background: #7c4dff;
+}
+.segfix-mode .mode-opt .oi { display: grid; place-items: center; color: var(--m-dim); }
+.segfix-mode .mode-opt.active .oi { color: var(--m-text); }
+.segfix-mode .mode-opt .oi svg { width: 16px; height: 16px; fill: currentColor; }
+.segfix-mode .mode-opt .mt { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.segfix-mode .mode-opt .t { font: 600 13.5px/1.15 -apple-system, system-ui, sans-serif; letter-spacing: -0.01em; }
+.segfix-mode .mode-opt .s { font: 400 12px/1.25 -apple-system, system-ui, sans-serif; color: var(--m-dim); }
+.segfix-mode .mode-opt .ck { color: var(--m-text); font-size: 12px; font-weight: 700; visibility: hidden; }
+.segfix-mode .mode-opt.active .ck { visibility: visible; }
+
+/* In the control bar: same picker, a touch smaller */
+.segfix-mode.in-bar { margin-right: 10px; }
+.segfix-mode.in-bar .mode-trigger { height: 28px; background: rgba(0, 0, 0, 0.25); }
+@media (max-width: 760px) { .segfix-mode.in-bar .ml { display: none; } }
+
+/* The "Enter" hint follows the highlighted row */
+#segfix-chooser .ch-opt .k { visibility: hidden; }
+#segfix-chooser .ch-opt.sel .k { visibility: visible; }
+
+/* Start card footer: just "Continue from current position" */
+#segfix-chooser .ch-foot { justify-content: flex-start; }
+/* Scoreboard without records: names centered vertically */
+.segfix-matchup .sb-name { justify-content: center; }
+
+/* Start card: centered, slightly larger matchup */
+#segfix-chooser .ch-top { text-align: center; padding: 20px 22px 18px; }
+#segfix-chooser .ch-eyebrow { justify-content: center; margin-bottom: 14px; }
+#segfix-chooser .ch-matchup { justify-content: center; gap: 18px; min-height: 36px; }
+#segfix-chooser .ch-team { gap: 10px; }
+#segfix-chooser .ch-team img { width: 36px; height: 36px; }
+#segfix-chooser .ch-team .nm { font-size: 19px; font-weight: 650; letter-spacing: -0.015em; }
+#segfix-chooser .ch-at { font-size: 14px; }
+
+/* --------------------------------------------------------------------------
+   9. Live chat: On/Off column in the quality menu + floating panel (drag / resize)
+   -------------------------------------------------------------------------- */
+html {
+  --sf-chat-bg: #15171c;
+  --sf-chat-bg-2: #1b1e25;
+  --sf-chat-line: rgba(255, 255, 255, 0.08);
+  --sf-chat-text: #e7e9ee;
+  --sf-chat-muted: #9aa1ad;
+  --sf-chat-font: Inter, "SF Pro Text", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+}
+
+/* Panel frame: header + resize edges (the chat itself sits right under the header) */
+#segfix-chatframe {
+  position: fixed;
+  left: var(--sf-chat-x);
+  top: var(--sf-chat-y);
+  width: var(--sf-chat-w);
+  height: var(--sf-chat-h);
+  z-index: 2147483600;
+  pointer-events: none;
+  border-radius: 12px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55), 0 0 0 1px var(--sf-chat-line);
+}
+#segfix-chatframe .cf-head {
+  pointer-events: auto;
+  height: var(--sf-chat-head);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 6px 0 10px;
+  border-radius: 12px 12px 0 0;
+  background: var(--sf-chat-bg-2);
+  border-bottom: 1px solid var(--sf-chat-line);
+  color: var(--sf-chat-text);
+  font: 600 13px/1 var(--sf-chat-font);
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+html.segfix-chat-moving, html.segfix-chat-moving * { cursor: grabbing; user-select: none; }
+#segfix-chatframe .cf-grip {
+  width: 10px;
+  height: 14px;
+  opacity: 0.45;
+  background: radial-gradient(circle, #fff 1.1px, transparent 1.4px) 0 0 / 5px 5px;
+}
+#segfix-chatframe .cf-title { flex: 1; display: flex; align-items: center; gap: 8px; }
+#segfix-chatframe .cf-dot { width: 7px; height: 7px; border-radius: 50%; background: #3ddc84; box-shadow: 0 0 0 3px rgba(61, 220, 132, 0.15); }
+#segfix-chatframe .cf-btn {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--sf-chat-muted);
+  cursor: pointer;
+}
+#segfix-chatframe .cf-btn:hover { background: rgba(255, 255, 255, 0.08); color: var(--sf-chat-text); }
+#segfix-chatframe .cf-btn svg { width: 15px; height: 15px; fill: currentColor; }
+#segfix-chatframe .cf-rz { position: absolute; pointer-events: auto; z-index: 2; touch-action: none; }
+#segfix-chatframe .cf-n  { top: -4px; left: 10px; right: 10px; height: 8px; cursor: ns-resize; }
+#segfix-chatframe .cf-s  { bottom: -4px; left: 10px; right: 10px; height: 8px; cursor: ns-resize; }
+#segfix-chatframe .cf-e  { right: -4px; top: 10px; bottom: 10px; width: 8px; cursor: ew-resize; }
+#segfix-chatframe .cf-w  { left: -4px; top: 10px; bottom: 10px; width: 8px; cursor: ew-resize; }
+#segfix-chatframe .cf-ne { top: -5px; right: -5px; width: 14px; height: 14px; cursor: nesw-resize; }
+#segfix-chatframe .cf-nw { top: -5px; left: -5px; width: 14px; height: 14px; cursor: nwse-resize; }
+#segfix-chatframe .cf-se { bottom: -5px; right: -5px; width: 14px; height: 14px; cursor: nwse-resize; }
+#segfix-chatframe .cf-sw { bottom: -5px; left: -5px; width: 14px; height: 14px; cursor: nesw-resize; }
+
+/* SEG+'s own chat, lifted out of the page into the panel body */
+html.segfix-chat-open .segfix-chat-el {
+  position: fixed;
+  left: var(--sf-chat-x);
+  top: calc(var(--sf-chat-y) + var(--sf-chat-head));
+  width: var(--sf-chat-w);
+  max-width: none;
+  min-width: 0;
+  height: calc(var(--sf-chat-h) - var(--sf-chat-head));
+  max-height: none;
+  z-index: 2147483599;
+  margin: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0 0 12px 12px;
+  background: var(--sf-chat-bg);
+  color: var(--sf-chat-text);
+  font-family: var(--sf-chat-font);
+  font-size: 13.5px;
+}
+/* While dragging, let the pointer pass through so the move stays smooth */
+html.segfix-chat-moving .segfix-chat-el { pointer-events: none; }
+/* Calm, consistent insides: one font, flat dark surfaces, thin scrollbars */
+html.segfix-chat-open .segfix-chat-el * { font-family: var(--sf-chat-font); }
+html.segfix-chat-open .segfix-chat-el ::-webkit-scrollbar { width: 8px; }
+html.segfix-chat-open .segfix-chat-el ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.14); border-radius: 8px; }
+html.segfix-chat-open .segfix-chat-el * { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.18) transparent; }
+html.segfix-chat-open .segfix-chat-el :is(input, textarea) {
+  background: var(--sf-chat-bg-2);
+  border: 1px solid var(--sf-chat-line);
+  border-radius: 8px;
+  color: var(--sf-chat-text);
+}
+html.segfix-chat-open .segfix-chat-el :is(input, textarea):focus {
+  border-color: rgba(124, 77, 255, 0.7);
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(124, 77, 255, 0.18);
+}
+
+/* "Chat" column: a child of SEG+'s quality popup, pinned to its left edge,
+   so it shares the popup's height, fade and open/close exactly. */
+#segfix-chatcol {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.5rem;
+  min-width: 72px;
+  box-sizing: border-box;
+  background: rgba(0, 0, 0, 0.8);
+  border-radius: 0.375rem 0 0 0.375rem;
+  border-right: 1px solid rgba(255, 255, 255, 0.14);
+}
+.menu-wrap.segfix-has-chatcol > div.bottom-12 { border-top-left-radius: 0 !important; border-bottom-left-radius: 0 !important; }
+#segfix-chatcol .cc-head {
+  padding: 0 0.25rem;
+  color: rgba(255, 255, 255, 0.55);
+  font: 700 10px/1.4 system-ui, -apple-system, sans-serif;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+#segfix-chatcol button {
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+  width: 100%;
+  padding: 0 0.25rem;
+  border: 0;
+  border-radius: 0.25rem;
+  background: transparent;
+  color: #fff;
+  font: 800 0.875rem/1.25rem system-ui, -apple-system, sans-serif;
+  text-align: left;
+  cursor: pointer;
+}
+#segfix-chatcol button:hover { background: rgba(255, 255, 255, 0.12); }
+#segfix-chatcol button.active { background: var(--sf-purple); }
+#segfix-chatcol .cc-ck { width: 0.75rem; font-size: 10px; }
+#segfix-chatcol button.active .cc-ck::before { content: "✓"; }
+
+/* Quality menu: a lower pick waits for a second click. The row gets a quiet
+   highlight (no size change) and a small tag floats just outside the menu,
+   to the right of that row; clicking the tag or the row again switches. */
+.menu-wrap > div.bottom-12 > button.segfix-qconfirm {
+  background: rgba(255, 255, 255, 0.12) !important;
+}
+#segfix-qtip {
+  position: absolute;
+  left: calc(100% + 10px);
+  transform: translateY(-50%);
+  width: max-content;
+  max-width: none;
+  box-sizing: border-box;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 6px;
+  background: #1c1f24;
+  color: #f2f3f5;
+  font: 600 12px/24px Roboto, "Helvetica Neue", Arial, sans-serif;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  z-index: 50;
+}
+#segfix-qtip:hover { background: #262a31; border-color: rgba(255, 255, 255, 0.28); }
+/* little pointer toward the row */
+#segfix-qtip::before {
+  content: "";
+  position: absolute;
+  left: -5px;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  margin-top: -4px;
+  background: #1c1f24;
+  border-left: 1px solid rgba(255, 255, 255, 0.16);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.16);
+  transform: rotate(45deg);
+}
+#segfix-qtip:hover::before { background: #262a31; border-color: rgba(255, 255, 255, 0.28); }
+
+/* --------------------------------------------------------------------------
+   10. Replays row: "All games / Jazz only" switch (light page)
+   -------------------------------------------------------------------------- */
+.segfix-rowfilter {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 16px;
+  padding: 2px;
+  border: 1px solid #d4d4d8;
+  border-radius: 8px;
+  background: #fff;
+}
+.segfix-rowfilter button {
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #52525b;
+  font: 600 13px/28px Roboto, "Helvetica Neue", Arial, sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.segfix-rowfilter button:hover { color: #18181b; background: #f4f4f5; }
+.segfix-rowfilter button.on { background: #18181b; color: #fff; }
+.segfix-rowfilter button:focus-visible { outline: 2px solid var(--sf-purple); outline-offset: 1px; }
+.swiper-slide.segfix-hide-slide { display: none; }
+#segfix-chatcol .cc-sep { height: 1px; margin: 0.125rem 0; background: rgba(255, 255, 255, 0.14); }
+
+/* --------------------------------------------------------------------------
+   17. One settings menu (gear) in place of SEG+'s Quality + Speed buttons,
+       and a Chat button where Speed used to be (live games)
+   -------------------------------------------------------------------------- */
+.segfix-hidden-ctl { display: none !important; }
+
+#segfix-settings {
+  --st-bg: #141416;
+  --st-line: rgba(255, 255, 255, 0.08);
+  --st-text: #f2f2f4;
+  --st-dim: rgba(242, 242, 244, 0.56);
+  --st-faint: rgba(242, 242, 244, 0.36);
+  position: relative;
+  display: inline-flex;
+  font-family: -apple-system, "SF Pro Text", system-ui, "Segoe UI", Roboto, sans-serif;
+}
+#segfix-settings .st-gear,
+#segfix-chatbar {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #fff;
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+#segfix-settings .st-gear svg,
+#segfix-chatbar svg { width: 22px; height: 22px; fill: currentColor; display: block; }
+#segfix-settings .st-gear svg { transition: transform 0.25s ease; }
+#segfix-settings.open .st-gear { background: rgba(255, 255, 255, 0.1); }
+#segfix-settings.open .st-gear svg { transform: rotate(30deg); }
+#segfix-settings .st-gear:hover,
+#segfix-chatbar:hover { background: rgba(255, 255, 255, 0.1); }
+#segfix-chatbar { color: rgba(255, 255, 255, 0.72); }
+#segfix-chatbar.on { color: #fff; background: rgba(124, 77, 255, 0.35); }
+#segfix-chatbar.on:hover { background: rgba(124, 77, 255, 0.5); }
+
+/* The menu sits above the gear; an invisible bridge keeps hover alive. */
+#segfix-settings .st-menu {
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  width: max-content;
+  padding-bottom: 10px;
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  opacity: 0;
+  transform: translateY(4px);
+  pointer-events: none;
+  transition: opacity 0.14s ease, transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
+  z-index: 10002;
+}
+#segfix-settings.open .st-menu { opacity: 1; transform: none; pointer-events: auto; }
+#segfix-settings .st-panel,
+#segfix-settings .st-sub {
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--st-bg);
+  border: 1px solid var(--st-line);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
+  box-sizing: border-box;
+}
+#segfix-settings .st-panel { width: 220px; flex: none; }
+#segfix-settings .st-row {
+  display: grid;
+  grid-template-columns: 14px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 10px 9px 8px;
+  border-radius: 8px;
+  color: var(--st-text);
+  font: 600 13px/1 -apple-system, system-ui, sans-serif;
+  cursor: pointer;
+}
+#segfix-settings .st-row:hover,
+#segfix-settings .st-row.open { background: rgba(255, 255, 255, 0.07); }
+#segfix-settings .st-arrow { color: var(--st-faint); }
+#segfix-settings .st-row.open .st-arrow { color: var(--st-text); }
+#segfix-settings .st-arrow svg { width: 14px; height: 14px; display: block; }
+#segfix-settings .st-val { color: var(--st-dim); font-weight: 500; font-variant-numeric: tabular-nums; }
+
+/* Choices open to the left, bottom-aligned with the hovered row. */
+#segfix-settings .st-sub {
+  display: none;
+  position: relative;
+  flex: none;
+  min-width: 150px;
+  margin-bottom: var(--st-row-bottom, 0px);
+}
+#segfix-settings .st-sub.show { display: block; }
+#segfix-settings .st-head {
+  padding: 8px 10px 6px;
+  color: var(--st-faint);
+  font: 600 10.5px/1 -apple-system, system-ui, sans-serif;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+#segfix-settings .st-opt {
+  position: relative;
+  display: grid;
+  grid-template-columns: 14px 1fr;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px 8px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--st-text);
+  font: 500 13px/1 -apple-system, system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  cursor: pointer;
+}
+#segfix-settings .st-opt:hover { background: rgba(255, 255, 255, 0.07); }
+#segfix-settings .st-opt.on { font-weight: 650; }
+#segfix-settings .st-ck { font-size: 11px; font-weight: 700; visibility: hidden; }
+#segfix-settings .st-opt.on .st-ck { visibility: visible; }
+#segfix-settings .st-opt.confirm { background: rgba(255, 255, 255, 0.12); }
+/* "Click again" tag floats outside the menu, to the left of the row. */
+#segfix-settings .st-tag {
+  position: absolute;
+  right: calc(100% + 16px);
+  top: 50%;
+  transform: translateY(-50%);
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 6px;
+  background: #1c1f24;
+  color: #f2f3f5;
+  font: 600 12px/24px -apple-system, system-ui, sans-serif;
+  white-space: nowrap;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+#segfix-settings .st-tag::after {
+  content: "";
+  position: absolute;
+  right: -5px;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  margin-top: -4px;
+  background: #1c1f24;
+  border-right: 1px solid rgba(255, 255, 255, 0.16);
+  border-top: 1px solid rgba(255, 255, 255, 0.16);
+  transform: rotate(45deg);
+}
+#segfix-settings .st-sync {
+  display: grid;
+  grid-template-columns: 1fr 24px auto 24px;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 8px 6px 4px 10px;
+  border-top: 1px solid var(--st-line);
+  color: var(--st-dim);
+  font: 500 12px/1 -apple-system, system-ui, sans-serif;
+}
+#segfix-settings .st-sync b { color: var(--st-text); font-weight: 600; font-variant-numeric: tabular-nums; min-width: 38px; text-align: center; }
+#segfix-settings .st-sync button {
+  height: 24px;
+  border: 1px solid var(--st-line);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--st-text);
+  font: 600 14px/1 -apple-system, system-ui, sans-serif;
+  cursor: pointer;
+}
+#segfix-settings .st-sync button:hover { background: rgba(255, 255, 255, 0.12); }
+
+/* --------------------------------------------------------------------------
+   18. Extra features: spoiler shield, goal markers, catch-up + games
+       buttons, other-games panel, break stats, highlight strip
+   -------------------------------------------------------------------------- */
+
+/* Spoiler shield backstop (the overlays also hide scores as they render) */
+html.segfix-spoilers .segfix-markers { display: none; }
+html.segfix-spoilers .segfix-matchup .sb-name i { display: none; }
+html.segfix-spoilers #segfix-games .gm-score,
+html.segfix-spoilers #segfix-breakstats .bs-score { filter: blur(7px); }
+
+/* Goal markers on the seek bar */
+.segfix-markers {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+}
+.segfix-marker {
+  position: absolute;
+  top: 50%;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  cursor: pointer;
+}
+.segfix-marker::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--sf-gold);
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.5), 0 0 9px rgba(var(--sf-gold-rgb), 0.85);
+  transition: transform 0.15s var(--sf-ease);
+}
+.segfix-marker:hover::after,
+.segfix-marker:focus-visible::after { transform: translate(-50%, -50%) scale(1.45); }
+
+/* Catch-up + Utah games buttons in the control bar (watch-mode picker look) */
+#segfix-catchupbtn,
+#segfix-gamesbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  margin-right: 10px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(0, 0, 0, 0.25);
+  color: rgba(242, 242, 244, 0.56);
+  font: 600 12.5px/1 -apple-system, system-ui, sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.15s, background-color 0.15s, border-color 0.15s;
+}
+#segfix-catchupbtn:hover,
+#segfix-gamesbtn:hover { color: #f2f2f4; background: rgba(255, 255, 255, 0.08); }
+#segfix-catchupbtn.on {
+  color: #f2f2f4;
+  background: rgba(var(--sf-accent-rgb), 0.38);
+  border-color: rgba(var(--sf-accent-rgb), 0.65);
+}
+#segfix-catchupbtn svg,
+#segfix-gamesbtn svg { width: 14px; height: 14px; fill: currentColor; display: block; }
+#segfix-gamesbtn svg { fill: none; }
+@media (max-width: 900px) {
+  #segfix-catchupbtn span,
+  #segfix-gamesbtn span { display: none; }
+}
+
+/* Other Utah games panel */
+#segfix-games {
+  position: fixed;
+  top: 76px;
+  right: 18px;
+  z-index: 2147483000;
+  width: 308px;
+  max-width: calc(100vw - 36px);
+  border-radius: 14px;
+  background: var(--sf-glass);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-family: -apple-system, "SF Pro Text", system-ui, "Segoe UI", Roboto, sans-serif;
+  opacity: 0;
+  transform: translateY(-6px);
+  pointer-events: none;
+  transition: opacity 0.16s ease, transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+#segfix-games.show { opacity: 1; transform: none; pointer-events: auto; }
+#segfix-games .gm-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 11px 14px 9px;
+  color: rgba(242, 242, 244, 0.56);
+  font: 600 10.5px/1 -apple-system, system-ui, sans-serif;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+#segfix-games .gm-close {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: rgba(242, 242, 244, 0.56);
+  font: 600 12px/1 -apple-system, system-ui, sans-serif;
+  cursor: pointer;
+}
+#segfix-games .gm-close:hover { background: rgba(255, 255, 255, 0.08); color: #f2f2f4; }
+#segfix-games .gm-list { padding: 0 6px 6px; }
+#segfix-games .gm-row {
+  display: grid;
+  grid-template-columns: 34px 1fr;
+  gap: 10px;
+  align-items: center;
+  padding: 9px 8px;
+  border-radius: 9px;
+  color: #f2f2f4;
+  text-decoration: none;
+}
+#segfix-games .gm-row:hover { background: rgba(255, 255, 255, 0.06); }
+#segfix-games .gm-league {
+  color: var(--sf-gold);
+  font: 800 10px/1 -apple-system, system-ui, sans-serif;
+  letter-spacing: 0.06em;
+}
+#segfix-games .gm-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+#segfix-games .gm-teams {
+  font: 600 13.5px/1.2 -apple-system, system-ui, sans-serif;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#segfix-games .gm-status {
+  color: rgba(242, 242, 244, 0.6);
+  font: 500 12px/1.2 -apple-system, system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+#segfix-games .gm-empty {
+  padding: 10px 8px 12px;
+  color: rgba(242, 242, 244, 0.6);
+  font: 500 13px/1.3 -apple-system, system-ui, sans-serif;
+}
+
+/* Break stats overlay: bottom left, clear of the centered controls and of
+   the Skip pop-up on the right */
+#segfix-breakstats {
+  position: absolute;
+  left: 24px;
+  bottom: 118px;
+  z-index: 10001;
+  width: 322px;
+  max-width: calc(100% - 48px);
+  padding: 12px 14px 11px;
+  border-radius: 14px;
+  background: var(--sf-glass);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  box-shadow: 0 16px 44px rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-family: -apple-system, "SF Pro Text", system-ui, "Segoe UI", Roboto, sans-serif;
+  opacity: 0;
+  transform: translateY(8px);
+  pointer-events: none;
+  transition: opacity 0.25s var(--sf-ease), transform 0.3s var(--sf-ease);
+}
+#segfix-breakstats.show { opacity: 1; transform: none; }
+#segfix-breakstats .bs-head {
+  margin-bottom: 8px;
+  color: rgba(242, 242, 244, 0.5);
+  font: 600 10.5px/1 -apple-system, system-ui, sans-serif;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+#segfix-breakstats .bs-score-line {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font: 700 19px/1.15 -apple-system, system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+#segfix-breakstats .bs-score-line b { color: var(--sf-gold); font-weight: 800; }
+#segfix-breakstats .bs-at { color: rgba(242, 242, 244, 0.45); font-size: 12px; font-weight: 600; }
+#segfix-breakstats .bs-status {
+  margin-top: 3px;
+  color: rgba(242, 242, 244, 0.62);
+  font: 500 12.5px/1.3 -apple-system, system-ui, sans-serif;
+}
+#segfix-breakstats .bs-stats {
+  display: grid;
+  gap: 4px;
+  margin-top: 9px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.09);
+}
+#segfix-breakstats .bs-srow {
+  display: grid;
+  grid-template-columns: 52px 1fr 52px;
+  align-items: baseline;
+  font: 600 13px/1.2 -apple-system, system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+#segfix-breakstats .bs-srow .bs-sl {
+  text-align: center;
+  color: rgba(242, 242, 244, 0.55);
+  font-size: 12px;
+  font-weight: 500;
+}
+#segfix-breakstats .bs-srow .bs-sb { text-align: right; }
+/* Diverging stat bar under each row: away grows left from the center tick,
+   home right, lengths set inline as each side's share of the row's total.
+   Bar colors are inline too (the teams' own colors from the feed). */
+#segfix-breakstats .bs-bars {
+  position: relative;
+  display: flex;
+  height: 4px;
+  margin: 1px 2px 3px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.10);
+  overflow: hidden;
+}
+#segfix-breakstats .bs-bars::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(255, 255, 255, 0.28);
+}
+#segfix-breakstats .bs-half { flex: 1 1 50%; display: flex; }
+#segfix-breakstats .bs-ha { justify-content: flex-end; }
+#segfix-breakstats .bs-half i { display: block; height: 100%; }
+#segfix-breakstats .bs-other {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.09);
+}
+#segfix-breakstats .bs-other-head {
+  margin-bottom: 5px;
+  color: rgba(242, 242, 244, 0.5);
+  font: 600 10.5px/1 -apple-system, system-ui, sans-serif;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+#segfix-breakstats .bs-other-line { font: 600 13px/1.35 -apple-system, system-ui, sans-serif; }
+#segfix-breakstats .bs-ticker {
+  display: grid;
+  gap: 3px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+#segfix-breakstats .bs-ticker li {
+  color: rgba(242, 242, 244, 0.66);
+  font: 400 12.5px/1.35 -apple-system, system-ui, sans-serif;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 700px) {
+  #segfix-breakstats { left: 12px; bottom: 96px; width: 272px; }
+}
+
+/* Highlight playlist strip: bottom center, above the controls, touch-sized */
+#segfix-hlstrip {
+  position: absolute;
+  left: 50%;
+  bottom: 92px;
+  transform: translate(-50%, 10px);
+  z-index: 10001;
+  max-width: min(880px, 94%);
+  padding: 8px 10px 10px;
+  border-radius: 14px;
+  background: var(--sf-glass);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  box-shadow: 0 16px 44px rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-family: -apple-system, "SF Pro Text", system-ui, "Segoe UI", Roboto, sans-serif;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s var(--sf-ease), transform 0.3s var(--sf-ease);
+}
+#segfix-hlstrip.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+#segfix-hlstrip .hl-head {
+  padding: 0 2px 7px;
+  color: rgba(242, 242, 244, 0.5);
+  font: 600 10.5px/1 -apple-system, system-ui, sans-serif;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+#segfix-hlstrip .hl-row {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+#segfix-hlstrip .hl-chip {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-height: 48px;
+  padding: 8px 13px;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  background: rgba(255, 255, 255, 0.06);
+  color: #f2f2f4;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s;
+}
+#segfix-hlstrip .hl-chip b {
+  font: 650 13.5px/1.15 -apple-system, system-ui, sans-serif;
+  white-space: nowrap;
+}
+#segfix-hlstrip .hl-chip .hl-kind {
+  margin-right: 6px;
+  color: rgba(var(--sf-gold-rgb), 0.85);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  vertical-align: 1px;
+}
+#segfix-hlstrip .hl-chip span {
+  color: rgba(242, 242, 244, 0.58);
+  font: 500 11.5px/1 -apple-system, system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+#segfix-hlstrip .hl-chip:hover { background: rgba(var(--sf-accent-rgb), 0.3); }
+#segfix-hlstrip .hl-chip.seen { opacity: 0.55; }
+#segfix-hlstrip .hl-chip.on {
+  border-color: var(--sf-gold);
+  background: rgba(var(--sf-accent-rgb), 0.38);
+  opacity: 1;
+}
+
+/* --------------------------------------------------------------------------
+   Liquid Glass material, for browsers whose backdrop blur keeps up with
+   playing video (Safari, Chrome). Translucent team-tinted glass, a bright
+   top edge, big round corners. Firefox is deliberately not on this list:
+   blur over video stutters there, so it never matches the supports test
+   below in this form and keeps the solid --sf-glass surfaces above.
+   -------------------------------------------------------------------------- */
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  #segfix-breakstats,
+  #segfix-hlstrip,
+  #segfix-games,
+  .segfix-mode .mode-menu,
+  #segfix-settings .st-panel,
+  #segfix-settings .st-sub {
+    background: linear-gradient(135deg, rgba(var(--sf-accent-rgb), 0.18), rgba(var(--sf-accent-rgb), 0.05) 55%, rgba(255, 255, 255, 0.04)), var(--sf-glass-clear);
+    -webkit-backdrop-filter: blur(20px) saturate(1.6);
+    backdrop-filter: blur(20px) saturate(1.6);
+    border-color: rgba(255, 255, 255, 0.18);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 16px 44px rgba(0, 0, 0, 0.45);
+    border-radius: 20px;
+  }
+  #segfix-chooser .ch-card {
+    background: linear-gradient(135deg, rgba(var(--sf-accent-rgb), 0.14), rgba(var(--sf-accent-rgb), 0.04) 55%), rgba(20, 14, 34, 0.66);
+    -webkit-backdrop-filter: blur(20px) saturate(1.6);
+    backdrop-filter: blur(20px) saturate(1.6);
+    border-color: rgba(255, 255, 255, 0.18);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 24px 64px rgba(0, 0, 0, 0.5);
+    border-radius: 24px;
+  }
+  #segfix-toast {
+    background: linear-gradient(135deg, rgba(var(--sf-accent-rgb), 0.18), rgba(var(--sf-accent-rgb), 0.05) 55%), var(--sf-glass-clear);
+    -webkit-backdrop-filter: blur(20px) saturate(1.6);
+    backdrop-filter: blur(20px) saturate(1.6);
+    border-color: rgba(255, 255, 255, 0.18);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 10px 40px rgba(0, 0, 0, 0.45), 0 0 40px rgba(var(--sf-accent-rgb), 0.35);
+  }
+  #segfix-catchupbtn,
+  #segfix-gamesbtn,
+  .segfix-mode .mode-trigger {
+    background: rgba(255, 255, 255, 0.08);
+    -webkit-backdrop-filter: blur(20px) saturate(1.6);
+    backdrop-filter: blur(20px) saturate(1.6);
+    border-color: rgba(255, 255, 255, 0.18);
+    border-radius: 999px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    transition: color 0.15s, background-color 0.15s, border-color 0.15s, transform 0.12s ease;
+  }
+  #segfix-catchupbtn:active,
+  #segfix-gamesbtn:active,
+  .segfix-mode .mode-trigger:active { transform: scale(0.97); }
+  #segfix-hlstrip .hl-chip {
+    background: rgba(255, 255, 255, 0.09);
+    -webkit-backdrop-filter: blur(12px) saturate(1.5);
+    backdrop-filter: blur(12px) saturate(1.5);
+    border-color: rgba(255, 255, 255, 0.18);
+    border-radius: 14px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    transition: background-color 0.15s, border-color 0.15s, transform 0.12s ease;
+  }
+  #segfix-hlstrip .hl-chip:active { transform: scale(0.97); }
+}
