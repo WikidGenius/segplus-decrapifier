@@ -4041,10 +4041,29 @@
     if (!on) hideBreakStats();
     confirmToast(on ? "Break stats on" : "Break stats off");
   }
-  function updateBreakStats(inBreakNow) {
-    if (!breakStatsOn || !inBreakNow) { hideBreakStats(); return; }
+  // Pinned with the stats button while the game is on, the panel becomes a
+  // slim board tucked under the broadcast's own score bug (top left, same
+  // width, stats only: the bug already has score, shots, period and clock).
+  // Measured on a Mammoth broadcast: the bug spans about 5.5% to 26% of the
+  // picture's width and ends about 19% down.
+  const BUG = { x: 0.055, w: 0.205, y: 0.2 };
+  function placeCompactStats(el) {
+    const v = document.querySelector("#primaryViewer video"), host = el.parentElement;
+    if (!v || !host) return;
+    const hr = host.getBoundingClientRect(), vr = v.getBoundingClientRect();
+    let w = vr.width, h = vr.height, x = vr.left - hr.left, y = vr.top - hr.top;
+    const ar = v.videoWidth && v.videoHeight ? v.videoWidth / v.videoHeight : 16 / 9;
+    if (w / h > ar) { const nw = h * ar; x += (w - nw) / 2; w = nw; } else { const nh = w / ar; y += (h - nh) / 2; h = nh; }   // the picture inside the box
+    el.style.setProperty("--cx", Math.round(x + BUG.x * w) + "px");
+    el.style.setProperty("--cy", Math.round(y + BUG.y * h) + "px");
+    el.style.setProperty("--cw", Math.round(BUG.w * w) + "px");
+  }
+  function updateBreakStats(inBreakNow, compact) {
+    if ((!breakStatsOn && !compact) || !inBreakNow) { hideBreakStats(); return; }
     const el = getBreakStats();
     el.classList.add("show");
+    el.classList.toggle("compact", !!compact);
+    if (compact) placeCompactStats(el);
     fetchUtahGames();                       // keep tonight's other game warm (30s cache inside)
     const other = gamesCache.rows.find((r) => (r.league === "NHL") !== !!pbp.hockey) || null;
     if (other) refreshOtherPbp(other.ev.id, other.sport);
@@ -4071,7 +4090,7 @@
         html += '<div class="bs-stats">' + rows.map((r) => {
           const aStyle = tc.awayNum ? ` style="color:${tc.awayNum}"` : "";
           const bStyle = tc.homeNum ? ` style="color:${tc.homeNum}"` : "";
-          return `<div class="bs-srow"><span class="bs-sa"${aStyle}>${escHtml(r.a)}</span><span class="bs-sl">${escHtml(r.label)}</span><span class="bs-sb"${bStyle}>${escHtml(r.b)}</span></div>` +
+          return `<div class="bs-srow" data-k="${escHtml(r.label)}"><span class="bs-sa"${aStyle}>${escHtml(r.a)}</span><span class="bs-sl">${escHtml(r.label)}</span><span class="bs-sb"${bStyle}>${escHtml(r.b)}</span></div>` +
             statBarHtml(r, tc);
         }).join("") + "</div>";
       }
@@ -4588,7 +4607,8 @@
     fillerTick(now);
     updateReplayBadge();
     const inAd = span ? true : inBreak();
-    updateBreakStats(!!span || hl.active || inAd || overlayPinned || filler.active);
+    const natural = !!span || hl.active || inAd || filler.active;
+    updateBreakStats(natural || overlayPinned, overlayPinned && !natural);
     // Quiet the break itself: commercials only, not intermissions, and not
     // while a highlight is playing in the break's place.
     const isHalf = now != null && allBreaks().halves.some((b) => now >= b.start - 0.5 && now < b.end);
