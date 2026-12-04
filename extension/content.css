@@ -2238,14 +2238,6 @@ html .segfix-rowfilter button.on { background: #ffffff; color: #000000; font-wei
 html .segfix-rowfilter button:hover:not(.on) { background: transparent; color: #000000; }
 
 /* ---- Fixes from the first run on the real site (Safari, Dec 3 2026) ------- */
-/* Volume: the slider used to slide out sideways over our bar buttons. It now
-   pops up above the speaker in its own capsule. The padding under it bridges
-   the gap so the pointer can travel from the icon to the slider. */
-html .player-controls .left-side > .volume-controls > div {
-  left: 50%; top: auto; bottom: 100%; transform: translateX(-50%);
-  width: 120px; box-sizing: border-box; padding: 12px 14px; margin-bottom: 6px;
-  border-radius: 999px; background: var(--ap-surface); box-shadow: inset 0 0 0 0.5px var(--ap-line), 0 8px 24px rgba(0, 0, 0, 0.3);
-}
 /* Stats button: quiet fill when it is holding the panels open. */
 html #segfix-statsbtn.on { background: rgba(255, 255, 255, 0.24); }
 html #segfix-statsbtn svg { width: 14px; height: 14px; display: block; fill: none; }
@@ -2276,20 +2268,40 @@ html #segfix-skipbox { right: var(--ap-edge); bottom: var(--ap-floor); }
    games list open downward from it. */
 html #segfix-tools {
   position: absolute; top: var(--ap-edge); right: var(--ap-edge); z-index: 10002;
-  display: flex; align-items: center; gap: 8px;
+  display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 999px;
   opacity: 0; pointer-events: none; transition: opacity 0.25s var(--sf-ease);
 }
+/* The capsule's surface is its own layer, so the menus that open from it can
+   still blur the video behind them (glass inside glass cannot). */
+html #segfix-tools::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit;
+  background: var(--ap-surface); box-shadow: inset 0 0 0 0.5px var(--ap-line), 0 8px 24px rgba(0, 0, 0, 0.28);
+}
 html #segfix-tools.show { opacity: 1; pointer-events: auto; }
-html #segfix-tools #segfix-settings .st-menu { bottom: auto; top: 100%; padding: 10px 0 0; align-items: flex-start; transform: translateY(-4px); }
+/* Every item is the same round icon button, the way the system player groups
+   its controls in one capsule. Names are in the tooltips. */
+html #segfix-tools > button, html #segfix-tools #segfix-settings .st-gear {
+  width: 38px; height: 38px; padding: 0; margin: 0; border: 0; border-radius: 999px;
+  display: grid; place-items: center; background: transparent; box-shadow: none;
+  -webkit-backdrop-filter: none; backdrop-filter: none; color: #ffffff; opacity: 1; text-shadow: none;
+  transition: background-color 0.15s, color 0.15s, transform 0.12s ease;
+}
+html #segfix-tools > button > span { display: none; }
+html #segfix-tools > button svg, html #segfix-tools #segfix-settings .st-gear svg { width: 19px; height: 19px; display: block; }
+html #segfix-tools > button:hover, html #segfix-tools #segfix-settings .st-gear:hover,
+html #segfix-tools #segfix-settings.open .st-gear { background: rgba(255, 255, 255, 0.18); }
+html #segfix-tools > button:active, html #segfix-tools #segfix-settings .st-gear:active { transform: scale(0.94); }
+/* On: a white disc with a dark icon. */
+html #segfix-tools > button.on { background: rgba(255, 255, 255, 0.94); color: #000000; }
+@media (pointer: coarse) {
+  html #segfix-tools > button, html #segfix-tools #segfix-settings .st-gear { width: 44px; height: 44px; }
+  html #segfix-tools > button svg, html #segfix-tools #segfix-settings .st-gear svg { width: 21px; height: 21px; }
+}
+html #segfix-tools #segfix-settings .st-menu { bottom: auto; top: 100%; padding: 14px 0 0; align-items: flex-start; transform: translateY(-4px); right: -4px; }
 html #segfix-tools #segfix-settings.open .st-menu { transform: none; }
 html #segfix-tools #segfix-settings .st-sub { margin-bottom: 0; margin-top: var(--st-row-top, 0px); }
-html #segfix-tools #segfix-chatbar {
-  width: 36px; height: 36px; border: 0; border-radius: 50%; display: grid; place-items: center;
-  background: rgba(0, 0, 0, 0.40); box-shadow: inset 0 0 0 0.5px var(--ap-line); color: var(--ap-label);
-}
-html #segfix-tools #segfix-chatbar svg { width: 16px; height: 16px; fill: currentColor; }
-html #segfix-games { position: absolute; top: calc(var(--ap-edge) + 48px); right: var(--ap-edge); }
-@media (pointer: coarse) { html #segfix-games { top: calc(var(--ap-edge) + 56px); } }
+html #segfix-games { position: absolute; top: calc(var(--ap-edge) + 56px); right: var(--ap-edge); }
+@media (pointer: coarse) { html #segfix-games { top: calc(var(--ap-edge) + 62px); } }
 /* Short screens (a phone on its side): the stats panel gives way to the highlights. */
 @media (max-height: 520px) {
   html { --ap-edge: 16px; --ap-floor: 72px; }
@@ -2301,7 +2313,7 @@ html #segfix-games { position: absolute; top: calc(var(--ap-edge) + 48px); right
   /* Clear glass with the dimming built in: brightness() darkens the video
      behind the panel so white text stays readable over white ice. */
   html #segfix-breakstats, html #segfix-games, html #segfix-hlstrip .hl-chip:not(.on), html #segfix-hlstrip .hl-head, html #segfix-chooser .ch-card,
-  html #segfix-settings .st-panel, html #segfix-settings .st-sub, html .segfix-mode .mode-menu, html #segfix-toast, html .segfix-skipbtn.ht, html .segfix-skipbtn.main.muted {
+  html #segfix-settings .st-panel, html #segfix-settings .st-sub, html .segfix-mode .mode-menu, html #segfix-toast, html #segfix-tools::before, html .segfix-skipbtn.ht, html .segfix-skipbtn.main.muted {
     background:
       linear-gradient(145deg, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0.03) 26%, rgba(255, 255, 255, 0) 60%, rgba(255, 255, 255, 0.06) 100%),
       rgba(8, 12, 18, 0.30);
@@ -2331,7 +2343,7 @@ html #segfix-games { position: absolute; top: calc(var(--ap-edge) + 48px); right
 /* ---- Accessibility settings (these come last so they win) ---------------- */
 @media (prefers-reduced-transparency: reduce) {
   html #segfix-breakstats, html #segfix-games, html #segfix-hlstrip .hl-chip:not(.on), html #segfix-hlstrip .hl-head, html #segfix-chooser .ch-card,
-  html #segfix-settings .st-panel, html #segfix-settings .st-sub, html .segfix-mode .mode-menu, html #segfix-toast, html .segfix-skipbtn.ht {
+  html #segfix-settings .st-panel, html #segfix-settings .st-sub, html .segfix-mode .mode-menu, html #segfix-toast, html #segfix-tools::before, html .segfix-skipbtn.ht {
     background: #1c1c1e; -webkit-backdrop-filter: none; backdrop-filter: none;
   }
   html .segfix-skipbtn.main:not(.muted), html #segfix-skipbox.halftime .segfix-skipbtn.ht, html #segfix-catchupbtn.on { background: var(--ap-accent); -webkit-backdrop-filter: none; backdrop-filter: none; }
@@ -2340,7 +2352,7 @@ html #segfix-games { position: absolute; top: calc(var(--ap-edge) + 48px); right
 @media (prefers-contrast: more) {
   html { --ap-label2: #ffffff; --ap-label3: rgba(255, 255, 255, 0.85); --ap-line: rgba(255, 255, 255, 0.6); --ap-fill: rgba(255, 255, 255, 0.24); }
   html #segfix-breakstats, html #segfix-games, html #segfix-hlstrip .hl-chip:not(.on), html #segfix-hlstrip .hl-head, html #segfix-chooser .ch-card,
-  html #segfix-settings .st-panel, html #segfix-settings .st-sub, html .segfix-mode .mode-menu, html #segfix-toast, html .segfix-skipbtn.ht {
+  html #segfix-settings .st-panel, html #segfix-settings .st-sub, html .segfix-mode .mode-menu, html #segfix-toast, html #segfix-tools::before, html .segfix-skipbtn.ht {
     background: #000000; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: inset 0 0 0 1.5px #ffffff;
   }
 }
